@@ -1,0 +1,83 @@
+name: Android Build & Auto Release
+
+on:
+  push:
+    branches:
+      - main
+      - master
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-android:
+    name: Build Dolphin XMB APK
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          fetch-depth: 0
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Install Android NDK 30.0.15729638 & CMake 3.30.5
+        run: |
+          SDK_BIN="${ANDROID_HOME:-$ANDROID_SDK_ROOT}/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$SDK_BIN" --licenses >/dev/null || true
+          "$SDK_BIN" "ndk;30.0.15729638" "cmake;3.30.5" "platforms;android-37" "build-tools;36.0.0"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Build Debug & Release APKs
+        working-directory: Source/Android
+        run: |
+          chmod +x gradlew
+          ./gradlew :app:assembleDebug :app:assembleRelease --no-daemon
+
+      - name: Rename APK artifacts
+        run: |
+          mkdir -p dist
+          cp Source/Android/app/build/outputs/apk/debug/app-debug.apk dist/Dolphin-XMB-debug.apk
+          if [ -f Source/Android/app/build/outputs/apk/release/app-release-unsigned.apk ]; then
+            cp Source/Android/app/build/outputs/apk/release/app-release-unsigned.apk dist/Dolphin-XMB-release-unsigned.apk
+          elif [ -f Source/Android/app/build/outputs/apk/release/app-release.apk ]; then
+            cp Source/Android/app/build/outputs/apk/release/app-release.apk dist/Dolphin-XMB-release.apk
+          fi
+
+      - name: Upload APK Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: Dolphin-XMB-APKs
+          path: dist/*.apk
+
+      - name: Prepare Release Metadata
+        run: |
+          if [[ "${GITHUB_REF}" == refs/tags/* ]]; then
+            echo "TAG_NAME=${GITHUB_REF_NAME}" >> "$GITHUB_ENV"
+            echo "RELEASE_NAME=Dolphin XMB (${GITHUB_REF_NAME})" >> "$GITHUB_ENV"
+            echo "IS_PRERELEASE=false" >> "$GITHUB_ENV"
+          else
+            echo "TAG_NAME=build-${GITHUB_RUN_NUMBER}" >> "$GITHUB_ENV"
+            echo "RELEASE_NAME=Dolphin XMB (Build #${GITHUB_RUN_NUMBER})" >> "$GITHUB_ENV"
+            echo "IS_PRERELEASE=true" >> "$GITHUB_ENV"
+          fi
+
+      - name: Auto Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ env.TAG_NAME }}
+          name: ${{ env.RELEASE_NAME }}
+          generate_release_notes: true
+          prerelease: ${{ env.IS_PRERELEASE == 'true' }}
+          files: dist/*.apk

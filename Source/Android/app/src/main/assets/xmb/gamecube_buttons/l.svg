@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="4 2 164 58" width="164" height="58"><style>text { font-family: Inter, system-ui, sans-serif; } .press-ring { opacity: 0; }</style><defs><linearGradient id="ov-trig-grad" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="rgba(52, 62, 86, 0.78)" />
+              <stop offset="100%" stop-color="rgba(22, 28, 44, 0.9)" />
+            </linearGradient>
+            <linearGradient id="ov-z-grad" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="rgba(99, 102, 241, 0.88)" />
+              <stop offset="100%" stop-color="rgba(55, 48, 163, 0.95)" />
+            </linearGradient>
+            <filter id="ov-shadow" x="-20%" y="-20%" width="140%" height="140%">
+              <feDropShadow dx="0" dy="4" stdDeviation="4" flood-color="#000" flood-opacity="0.55" />
+            </filter>
+          <radialGradient id="ov-stick-grad" cx="35%" cy="30%" r="70%">
+              <stop offset="0%" stop-color="#cbd5e1" />
+              <stop offset="100%" stop-color="#64748b" />
+            </radialGradient>
+            <linearGradient id="ov-dpad-grad" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="rgba(45, 53, 76, 0.88)" />
+              <stop offset="100%" stop-color="rgba(18, 22, 36, 0.95)" />
+            </linearGradient>
+          <radialGradient id="ov-btn-a" cx="35%" cy="30%" r="70%">
+              <stop offset="0%" stop-color="#10b981" />
+              <stop offset="100%" stop-color="#008a63" />
+            </radialGradient>
+            <radialGradient id="ov-btn-b" cx="35%" cy="30%" r="70%">
+              <stop offset="0%" stop-color="#ef4444" />
+              <stop offset="100%" stop-color="#b91c1c" />
+            </radialGradient>
+            <linearGradient id="ov-btn-xy" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="rgba(148, 163, 184, 0.85)" />
+              <stop offset="100%" stop-color="rgba(71, 85, 105, 0.94)" />
+            </linearGradient>
+            <radialGradient id="ov-cstick-grad" cx="35%" cy="30%" r="70%">
+              <stop offset="0%" stop-color="#fde047" />
+              <stop offset="100%" stop-color="#ca8a04" />
+            </radialGradient>
+          </defs><g id="gc-l" data-button="l" data-trigger="l" class="svg-btn svg-trigger" filter="url(#ov-shadow)">
+            <path d="M 10 48 C 14 18, 42 8, 96 8 L 152 8 C 158 8, 162 12, 162 18 L 162 46 C 162 50, 158 54, 152 54 L 18 54 C 12 54, 9 51, 10 48 Z" fill="url(#ov-trig-grad)" stroke="rgba(255, 255, 255, 0.3)" stroke-width="2" />
+            <text x="86" y="33" text-anchor="middle" font-weight="800" font-size="18" fill="#ffffff" pointer-events="none">L</text>
+          </g>
+        </svg>

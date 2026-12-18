@@ -1,0 +1,1304 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>GameCube Emulator SVG Controller Pro</title>
+  <script src="gamecube_overlay_tailwind.js"></script>
+  <style>
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100vw;
+      height: 100vh;
+      height: 100dvh;
+      overflow: hidden;
+      background-color: #0b0c12;
+      color: #e2e8f0;
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      touch-action: none;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    .font-mono-code {
+      font-family: 'JetBrains Mono', monospace;
+    }
+
+    /* =========================================================
+       LAYOUTS DO EMULADOR (OVERLAY DOLPHIN vs CONTROLE COMPLETO)
+       ========================================================= */
+    #emulator-root {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      background:
+        radial-gradient(ellipse at 50% 30%, rgba(88, 72, 180, 0.22) 0%, #0b0c12 72%);
+      overflow: hidden;
+    }
+
+    #screen-stage {
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      width: 100%;
+      height: 100%;
+      padding: 10px;
+      transition: all 0.25s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    #emulator-root.layout-full #screen-stage {
+      height: 41%;
+      padding: 10px 14px 4px;
+      align-items: flex-end;
+    }
+
+    #crt-bezel {
+      position: relative;
+      aspect-ratio: 4 / 3;
+      max-width: 100%;
+      max-height: 100%;
+      height: 100%;
+      background: #06070d;
+      border-radius: 14px;
+      overflow: hidden;
+      box-shadow:
+        0 0 0 1px rgba(255, 255, 255, 0.09),
+        0 20px 60px rgba(0, 0, 0, 0.88),
+        inset 0 0 28px rgba(0, 0, 0, 0.9);
+      transition: aspect-ratio 0.25s ease, width 0.25s ease;
+    }
+
+    #crt-bezel.widescreen {
+      aspect-ratio: 16 / 9;
+      width: 100%;
+    }
+
+    #emu-canvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    #crt-overlay {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      opacity: 1;
+      transition: opacity 0.2s ease;
+      background:
+        repeating-linear-gradient(
+          0deg,
+          rgba(0, 0, 0, 0.24) 0px,
+          rgba(0, 0, 0, 0.24) 1px,
+          transparent 1px,
+          transparent 3px
+        ),
+        radial-gradient(circle at 50% 50%, transparent 60%, rgba(0, 0, 0, 0.48) 100%);
+    }
+
+    #crt-overlay.crt-off {
+      opacity: 0;
+    }
+
+    /* =========================================================
+       CAMADAS DE CONTROLE SVG
+       ========================================================= */
+    #controls-overlay-layer {
+      position: fixed;
+      inset: 0;
+      z-index: 20;
+      pointer-events: none;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: max(10px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(10px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+    }
+
+    #emulator-root.layout-full #controls-overlay-layer {
+      display: none;
+    }
+
+    #controls-full-layer {
+      display: none;
+      width: 100%;
+      height: 59%;
+      padding: 2px 10px max(10px, env(safe-area-inset-bottom));
+      align-items: center;
+      justify-content: center;
+      z-index: 20;
+    }
+
+    #emulator-root.layout-full #controls-full-layer {
+      display: flex;
+    }
+
+    .svg-pad-cluster {
+      pointer-events: auto;
+      touch-action: none;
+      transition: opacity 0.15s ease, transform 0.15s ease;
+    }
+
+    /* =========================================================
+       4 SKINS PROFISSIONAIS GAMECUBE VIA VARIÁVEIS CSS
+       ========================================================= */
+
+    /* SKIN 1: OVERLAY PRO (DOLPHIN HUD - VIDRO FOSCO) */
+    .skin-dolphin {
+      --shell-top: rgba(24, 28, 44, 0.72);
+      --shell-bot: rgba(12, 15, 26, 0.86);
+      --shell-stroke: rgba(255, 255, 255, 0.2);
+      --well-bg: rgba(8, 10, 18, 0.65);
+      --well-stroke: rgba(255, 255, 255, 0.18);
+      --gate-bg: rgba(15, 19, 32, 0.85);
+      --gate-stroke: rgba(255, 255, 255, 0.34);
+      --stick-top: #cbd5e1;
+      --stick-bot: #64748b;
+      --stick-stroke: #334155;
+      --cstick-top: #fde047;
+      --cstick-bot: #ca8a04;
+      --cstick-stroke: #854d0e;
+      --dpad-top: rgba(45, 53, 76, 0.88);
+      --dpad-bot: rgba(18, 22, 36, 0.95);
+      --dpad-stroke: rgba(255, 255, 255, 0.32);
+      --dpad-groove: rgba(255, 255, 255, 0.25);
+      --trig-top: rgba(52, 62, 86, 0.78);
+      --trig-bot: rgba(22, 28, 44, 0.9);
+      --trig-stroke: rgba(255, 255, 255, 0.3);
+      --trig-fill: #38bdf8;
+      --z-top: rgba(99, 102, 241, 0.88);
+      --z-bot: rgba(55, 48, 163, 0.95);
+      --z-stroke: rgba(199, 210, 254, 0.45);
+      --btn-a-1: #10b981;
+      --btn-a-2: #008a63;
+      --btn-b-1: #ef4444;
+      --btn-b-2: #b91c1c;
+      --btn-xy-1: rgba(148, 163, 184, 0.85);
+      --btn-xy-2: rgba(71, 85, 105, 0.94);
+      --btn-ring: rgba(255, 255, 255, 0.38);
+      --btn-label: #ffffff;
+      --sub-label: rgba(226, 232, 240, 0.8);
+      --accent-glow: #38bdf8;
+    }
+
+    /* SKIN 2: INDIGO CLÁSSICO (DOL-001) */
+    .skin-indigo {
+      --shell-top: #6559b5;
+      --shell-bot: #433889;
+      --shell-stroke: #2c2463;
+      --well-bg: #362d73;
+      --well-stroke: #251d54;
+      --gate-bg: #2a235a;
+      --gate-stroke: #857ad1;
+      --stick-top: #d4d4d8;
+      --stick-bot: #9ca3af;
+      --stick-stroke: #52525b;
+      --cstick-top: #facc15;
+      --cstick-bot: #ca8a04;
+      --cstick-stroke: #854d0e;
+      --dpad-top: #d4d4d8;
+      --dpad-bot: #9ca3af;
+      --dpad-stroke: #52525b;
+      --dpad-groove: #6b7280;
+      --trig-top: #d4d4d8;
+      --trig-bot: #94a3b8;
+      --trig-stroke: #475569;
+      --trig-fill: #38bdf8;
+      --z-top: #5b4bc4;
+      --z-bot: #372a8c;
+      --z-stroke: #251b66;
+      --btn-a-1: #00d49b;
+      --btn-a-2: #00996e;
+      --btn-b-1: #f43f5e;
+      --btn-b-2: #be123c;
+      --btn-xy-1: #d4d4d8;
+      --btn-xy-2: #9ca3af;
+      --btn-ring: rgba(15, 23, 42, 0.45);
+      --btn-label: #ffffff;
+      --sub-label: #d8d4f2;
+      --accent-glow: #818cf8;
+    }
+
+    /* SKIN 3: SPICE ORANGE (JP) */
+    .skin-orange {
+      --shell-top: #ff7b1c;
+      --shell-bot: #d95700;
+      --shell-stroke: #9c3b00;
+      --well-bg: #bd4800;
+      --well-stroke: #8a3300;
+      --gate-bg: #993900;
+      --gate-stroke: #ffa35c;
+      --stick-top: #e2e8f0;
+      --stick-bot: #94a3b8;
+      --stick-stroke: #475569;
+      --cstick-top: #fde047;
+      --cstick-bot: #ca8a04;
+      --cstick-stroke: #854d0e;
+      --dpad-top: #e2e8f0;
+      --dpad-bot: #94a3b8;
+      --dpad-stroke: #475569;
+      --dpad-groove: #64748b;
+      --trig-top: #e2e8f0;
+      --trig-bot: #94a3b8;
+      --trig-stroke: #475569;
+      --trig-fill: #facc15;
+      --z-top: #6355c7;
+      --z-bot: #3d3194;
+      --z-stroke: #281f69;
+      --btn-a-1: #00d49b;
+      --btn-a-2: #00996e;
+      --btn-b-1: #ef4444;
+      --btn-b-2: #b91c1c;
+      --btn-xy-1: #e2e8f0;
+      --btn-xy-2: #94a3b8;
+      --btn-ring: rgba(15, 23, 42, 0.42);
+      --btn-label: #ffffff;
+      --sub-label: #ffedd5;
+      --accent-glow: #fb923c;
+    }
+
+    /* SKIN 4: PLATINUM SILVER */
+    .skin-platinum {
+      --shell-top: #e2e8f0;
+      --shell-bot: #94a3b8;
+      --shell-stroke: #64748b;
+      --well-bg: #7c8b9e;
+      --well-stroke: #475569;
+      --gate-bg: #64748b;
+      --gate-stroke: #f1f5f9;
+      --stick-top: #cbd5e1;
+      --stick-bot: #64748b;
+      --stick-stroke: #334155;
+      --cstick-top: #facc15;
+      --cstick-bot: #ca8a04;
+      --cstick-stroke: #854d0e;
+      --dpad-top: #cbd5e1;
+      --dpad-bot: #64748b;
+      --dpad-stroke: #334155;
+      --dpad-groove: #475569;
+      --trig-top: #f1f5f9;
+      --trig-bot: #94a3b8;
+      --trig-stroke: #475569;
+      --trig-fill: #38bdf8;
+      --z-top: #6355c7;
+      --z-bot: #3d3194;
+      --z-stroke: #281f69;
+      --btn-a-1: #00d49b;
+      --btn-a-2: #00996e;
+      --btn-b-1: #ef4444;
+      --btn-b-2: #b91c1c;
+      --btn-xy-1: #cbd5e1;
+      --btn-xy-2: #64748b;
+      --btn-ring: rgba(15, 23, 42, 0.45);
+      --btn-label: #ffffff;
+      --sub-label: #334155;
+      --accent-glow: #38bdf8;
+    }
+
+    /* =========================================================
+       ANIMAÇÕES FÍSICAS E FEEDBACK NO SVG
+       ========================================================= */
+    .svg-btn {
+      cursor: pointer;
+      transition: transform 0.055s cubic-bezier(0.2, 0.8, 0.2, 1), filter 0.055s ease;
+      transform-box: fill-box;
+      transform-origin: center;
+    }
+
+    .svg-btn .press-ring {
+      opacity: 0;
+      transition: opacity 0.06s ease;
+    }
+
+    .svg-btn.pressed {
+      transform: scale(0.92) translateY(2px);
+      filter: brightness(1.18);
+    }
+
+    .svg-btn.pressed .press-ring {
+      opacity: 1;
+    }
+
+    .svg-trigger.digital-pressed {
+      filter: brightness(1.25);
+    }
+
+    .dpad-arrow {
+      transition: fill 0.05s ease, filter 0.05s ease;
+    }
+
+    .dpad-arrow.pressed {
+      fill: var(--accent-glow) !important;
+      filter: drop-shadow(0 0 6px var(--accent-glow));
+    }
+
+    .dpad-body {
+      transition: transform 0.06s ease-out;
+      transform-box: fill-box;
+      transform-origin: center;
+    }
+
+    .dpad-body.tilt-up { transform: translateY(-2px); }
+    .dpad-body.tilt-down { transform: translateY(2px); }
+    .dpad-body.tilt-left { transform: translateX(-2px); }
+    .dpad-body.tilt-right { transform: translateX(2px); }
+
+    .stick-cap {
+      transition: transform 0.05s linear;
+    }
+
+    .stick-cap.returning {
+      transition: transform 0.14s cubic-bezier(0.22, 1.4, 0.36, 1);
+    }
+
+    /* Drawer de Configurações */
+    #settings-drawer {
+      transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.2s ease;
+    }
+    #settings-drawer.closed {
+      transform: translateX(110%);
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    input[type="range"] {
+      accent-color: #818cf8;
+    }
+
+    /* XMB overlay: transparent background, controls only */
+    html, body, #emulator-root { background: transparent !important; }
+    #screen-stage, #settings-drawer, #btn-toggle-settings, #gamepad-indicator, #toast { display: none !important; }
+    #controls-overlay-layer { padding: 10px 12px; }
+  </style>
+</head>
+<body>
+
+  <div id="emulator-root" class="layout-overlay skin-dolphin">
+
+    <!-- Botão Discreto de Configurações + Indicador Gamepad -->
+    <div class="fixed top-2.5 right-3 z-40 flex items-center gap-2">
+      <span id="gamepad-indicator" class="hidden px-2 py-1 rounded-full bg-emerald-500/20 border border-emerald-400/40 text-emerald-300 text-[10px] font-semibold tracking-wide backdrop-blur-md">
+        GAMEPAD ON
+      </span>
+      <button id="btn-toggle-settings" type="button" aria-label="Configurações do Emulador"
+        class="w-9 h-9 rounded-xl bg-slate-900/80 hover:bg-slate-800/95 active:scale-95 border border-white/15 text-slate-200 flex items-center justify-center backdrop-blur-md shadow-lg transition">
+        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="12" cy="12" r="3" />
+          <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.604.852.997 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
+        </svg>
+      </button>
+    </div>
+
+    <!-- =========================================================
+         TELA CENTRAL DO EMULADOR (ARENA 3D 128-BIT EM CANVAS 60FPS)
+         ========================================================= -->
+    <div id="screen-stage">
+      <div id="crt-bezel">
+        <canvas id="emu-canvas" width="640" height="480"></canvas>
+        <div id="crt-overlay"></div>
+
+        <!-- HUD Opcional de Telemetria em Tempo Real -->
+        <div id="telemetry-hud" class="pointer-events-none absolute top-2 left-2.5 right-2.5 flex flex-wrap items-center justify-between gap-1.5 text-[10px] font-mono-code">
+          <div class="flex items-center gap-2 bg-black/60 backdrop-blur-sm px-2.5 py-1 rounded-lg border border-white/10">
+            <span class="w-1.5 h-1.5 rounded-full bg-indigo-400"></span>
+            <span class="text-slate-300 font-bold">DOL-001</span>
+            <span id="hud-bitmask" class="text-sky-400 font-bold">0x0000</span>
+          </div>
+          <div class="flex items-center gap-2 bg-black/60 backdrop-blur-sm px-2.5 py-1 rounded-lg border border-white/10 text-slate-300">
+            <span>MAIN:<b id="hud-main" class="text-emerald-300">0.00,0.00</b></span>
+            <span>C:<b id="hud-cstick" class="text-amber-300">0.00,0.00</b></span>
+            <span>L/R:<b id="hud-trig" class="text-sky-300">0%/0%</b></span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- =========================================================
+         MODO 1: OVERLAY PAISAGEM (ESTILO DOLPHIN MOBILE)
+         ========================================================= -->
+    <div id="controls-overlay-layer">
+      <!-- Topo: Gatilhos Analógicos L e R + Botão Z -->
+      <div class="w-full flex items-start justify-between">
+        <!-- Gatilho L -->
+        <svg class="svg-pad-cluster w-32 sm:w-40 h-auto overflow-visible" viewBox="0 0 170 64" xmlns="http://www.w3.org/2000/svg">
+          <defs>
+            <linearGradient id="ov-trig-grad" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="var(--trig-top)" />
+              <stop offset="100%" stop-color="var(--trig-bot)" />
+            </linearGradient>
+            <linearGradient id="ov-z-grad" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="var(--z-top)" />
+              <stop offset="100%" stop-color="var(--z-bot)" />
+            </linearGradient>
+            <filter id="ov-shadow" x="-20%" y="-20%" width="140%" height="140%">
+              <feDropShadow dx="0" dy="4" stdDeviation="4" flood-color="#000" flood-opacity="0.55" />
+            </filter>
+          </defs>
+          <g id="gc-l" data-button="l" data-trigger="l" class="svg-btn svg-trigger" filter="url(#ov-shadow)">
+            <path d="M 10 48 C 14 18, 42 8, 96 8 L 152 8 C 158 8, 162 12, 162 18 L 162 46 C 162 50, 158 54, 152 54 L 18 54 C 12 54, 9 51, 10 48 Z"
+                  fill="url(#ov-trig-grad)" stroke="var(--trig-stroke)" stroke-width="2" />
+            <text x="86" y="33" text-anchor="middle" font-weight="800" font-size="18" fill="var(--btn-label)" pointer-events="none">L</text>
+          </g>
+        </svg>
+
+        <!-- Gatilho R + Botão Z -->
+        <svg class="svg-pad-cluster w-44 sm:w-52 h-auto overflow-visible" viewBox="0 0 220 72" xmlns="http://www.w3.org/2000/svg">
+          <!-- Botão Z (Roxo/Índigo próximo ao R) -->
+          <g id="gc-z" data-button="z" class="svg-btn" filter="url(#ov-shadow)">
+            <rect x="6" y="14" width="54" height="36" rx="12" fill="url(#ov-z-grad)" stroke="var(--z-stroke)" stroke-width="2" />
+            <text x="33" y="38" text-anchor="middle" font-weight="800" font-size="17" fill="#ffffff" pointer-events="none">Z</text>
+          </g>
+          <!-- Gatilho R -->
+          <g id="gc-r" data-button="r" data-trigger="r" class="svg-btn svg-trigger" filter="url(#ov-shadow)">
+            <path d="M 210 48 C 206 18, 178 8, 124 8 L 76 8 C 70 8, 66 12, 66 18 L 66 46 C 66 50, 70 54, 76 54 L 202 54 C 208 54, 211 51, 210 48 Z"
+                  fill="url(#ov-trig-grad)" stroke="var(--trig-stroke)" stroke-width="2" />
+            <text x="139" y="33" text-anchor="middle" font-weight="800" font-size="18" fill="var(--btn-label)" pointer-events="none">R</text>
+          </g>
+        </svg>
+      </div>
+
+      <!-- Base: Lado Esquerdo (Control Stick + D-Pad), Centro (Start), Lado Direito (ABXY + C-Stick) -->
+      <div class="w-full flex items-end justify-between gap-2">
+        <!-- Lado Esquerdo: Control Stick Octogonal + D-Pad -->
+        <svg class="svg-pad-cluster w-44 sm:w-56 md:w-64 h-auto overflow-visible" viewBox="0 0 260 270" xmlns="http://www.w3.org/2000/svg">
+          <defs>
+            <radialGradient id="ov-stick-grad" cx="35%" cy="30%" r="70%">
+              <stop offset="0%" stop-color="var(--stick-top)" />
+              <stop offset="100%" stop-color="var(--stick-bot)" />
+            </radialGradient>
+            <linearGradient id="ov-dpad-grad" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="var(--dpad-top)" />
+              <stop offset="100%" stop-color="var(--dpad-bot)" />
+            </linearGradient>
+          </defs>
+
+          <!-- Control Stick (Analógico Esquerdo com Gate Octogonal) -->
+          <g id="gc-stick-main" data-stick="main" class="stick-zone" data-cx="96" data-cy="96" data-max="38">
+            <circle cx="96" cy="96" r="76" fill="var(--well-bg)" stroke="var(--well-stroke)" stroke-width="2" />
+            <!-- Gate Octogonal Característico do GameCube -->
+            <polygon points="96,34 140,52 158,96 140,140 96,158 52,140 34,96 52,52"
+                     fill="var(--gate-bg)" stroke="var(--gate-stroke)" stroke-width="3" stroke-linejoin="round" />
+            <!-- Thumbstick Cinza com Anéis Concêntricos -->
+            <g class="stick-cap stick-cap-main returning" filter="url(#ov-shadow)">
+              <circle cx="96" cy="96" r="36" fill="url(#ov-stick-grad)" stroke="var(--stick-stroke)" stroke-width="2.5" />
+              <circle cx="96" cy="96" r="25" fill="none" stroke="rgba(255,255,255,0.35)" stroke-width="1.5" />
+              <circle cx="96" cy="96" r="16" fill="none" stroke="rgba(0,0,0,0.22)" stroke-width="1.5" />
+              <circle cx="96" cy="96" r="8" fill="none" stroke="rgba(255,255,255,0.25)" stroke-width="1.2" />
+            </g>
+            <circle class="stick-hitbox" cx="96" cy="96" r="82" fill="transparent" cursor="pointer" />
+          </g>
+
+          <!-- D-Pad Compacto abaixo à direita do Analógico -->
+          <g class="dpad-zone" data-dpad="true" transform="translate(132, 152)">
+            <circle cx="56" cy="56" r="52" fill="var(--well-bg)" stroke="var(--well-stroke)" stroke-width="1.8" />
+            <g class="dpad-body" filter="url(#ov-shadow)">
+              <path d="M 43 14 L 69 14 C 71 14 72 15 72 17 L 72 40 L 95 40 C 97 40 98 41 98 43 L 98 69 C 98 71 97 72 95 72 L 72 72 L 72 95 C 72 97 71 98 69 98 L 43 98 C 41 98 40 97 40 95 L 40 72 L 17 72 C 15 72 14 71 14 69 L 14 43 C 14 41 15 40 17 40 L 40 40 L 40 17 C 40 15 41 14 43 14 Z"
+                    fill="url(#ov-dpad-grad)" stroke="var(--dpad-stroke)" stroke-width="2" />
+              <g id="gc-dpad-up" data-button="up"><path class="dpad-arrow" d="M 56 20 L 64 33 L 48 33 Z" fill="var(--dpad-groove)" /></g>
+              <g id="gc-dpad-down" data-button="down"><path class="dpad-arrow" d="M 56 92 L 64 79 L 48 79 Z" fill="var(--dpad-groove)" /></g>
+              <g id="gc-dpad-left" data-button="left"><path class="dpad-arrow" d="M 20 56 L 33 48 L 33 64 Z" fill="var(--dpad-groove)" /></g>
+              <g id="gc-dpad-right" data-button="right"><path class="dpad-arrow" d="M 92 56 L 79 48 L 79 64 Z" fill="var(--dpad-groove)" /></g>
+            </g>
+            <circle class="dpad-hitbox" cx="56" cy="56" r="56" fill="transparent" cursor="pointer" />
+          </g>
+        </svg>
+
+        <!-- Centro Inferior: Botão START / PAUSE -->
+        <svg class="svg-pad-cluster w-20 sm:w-24 h-auto mb-2 overflow-visible" viewBox="0 0 96 76" xmlns="http://www.w3.org/2000/svg">
+          <g id="gc-start" data-button="start" class="svg-btn" filter="url(#ov-shadow)">
+            <circle class="press-ring" cx="48" cy="30" r="24" fill="none" stroke="var(--accent-glow)" stroke-width="2.5" />
+            <circle cx="48" cy="30" r="18" fill="url(#ov-trig-grad)" stroke="var(--trig-stroke)" stroke-width="2" />
+            <text x="48" y="64" text-anchor="middle" font-weight="800" font-size="10" letter-spacing="1.2" fill="var(--sub-label)" pointer-events="none">START/PAUSE</text>
+          </g>
+        </svg>
+
+        <!-- Lado Direito: Cluster ABXY Fiel ao GameCube + C-Stick Amarelo -->
+        <svg class="svg-pad-cluster w-48 sm:w-60 md:w-68 h-auto overflow-visible" viewBox="0 0 270 275" xmlns="http://www.w3.org/2000/svg">
+          <defs>
+            <radialGradient id="ov-btn-a" cx="35%" cy="30%" r="70%">
+              <stop offset="0%" stop-color="var(--btn-a-1)" />
+              <stop offset="100%" stop-color="var(--btn-a-2)" />
+            </radialGradient>
+            <radialGradient id="ov-btn-b" cx="35%" cy="30%" r="70%">
+              <stop offset="0%" stop-color="var(--btn-b-1)" />
+              <stop offset="100%" stop-color="var(--btn-b-2)" />
+            </radialGradient>
+            <linearGradient id="ov-btn-xy" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="var(--btn-xy-1)" />
+              <stop offset="100%" stop-color="var(--btn-xy-2)" />
+            </linearGradient>
+            <radialGradient id="ov-cstick-grad" cx="35%" cy="30%" r="70%">
+              <stop offset="0%" stop-color="var(--cstick-top)" />
+              <stop offset="100%" stop-color="var(--cstick-bot)" />
+            </radialGradient>
+          </defs>
+
+          <!-- Cluster ABXY -->
+          <g class="abxy-zone" data-abxy="true">
+            <circle cx="160" cy="112" r="96" fill="var(--well-bg)" stroke="var(--well-stroke)" stroke-width="2" />
+
+            <!-- Botão Y (Curvo estilo feijão abraçando o topo do A) -->
+            <g id="gc-y" data-button="y" class="svg-btn abxy-btn" filter="url(#ov-shadow)">
+              <path d="M 116 42 C 138 26, 174 26, 194 40 C 202 46, 200 58, 190 62 C 172 52, 146 52, 128 64 C 118 68, 108 50, 116 42 Z"
+                    fill="url(#ov-btn-xy)" stroke="var(--btn-ring)" stroke-width="2" />
+              <text x="156" y="51" text-anchor="middle" font-weight="800" font-size="14" fill="var(--btn-label)" pointer-events="none">Y</text>
+            </g>
+
+            <!-- Botão X (Curvo estilo feijão abraçando a direita do A) -->
+            <g id="gc-x" data-button="x" class="svg-btn abxy-btn" filter="url(#ov-shadow)">
+              <path d="M 226 68 C 242 90, 242 126, 228 146 C 222 154, 210 152, 206 142 C 216 124, 216 98, 204 80 C 200 70, 218 60, 226 68 Z"
+                    fill="url(#ov-btn-xy)" stroke="var(--btn-ring)" stroke-width="2" />
+              <text x="223" y="112" text-anchor="middle" font-weight="800" font-size="14" fill="var(--btn-label)" pointer-events="none">X</text>
+            </g>
+
+            <!-- Botão A (Grande, Central, Verde Vibrante) -->
+            <g id="gc-a" data-button="a" class="svg-btn abxy-btn" filter="url(#ov-shadow)">
+              <circle class="press-ring" cx="160" cy="112" r="42" fill="none" stroke="#34d399" stroke-width="3" />
+              <circle cx="160" cy="112" r="36" fill="url(#ov-btn-a)" stroke="var(--btn-ring)" stroke-width="2.5" />
+              <ellipse cx="149" cy="98" rx="13" ry="7" transform="rotate(-25 149 98)" fill="#ffffff" fill-opacity="0.26" pointer-events="none" />
+              <text x="160" y="121" text-anchor="middle" font-weight="900" font-size="25" fill="#ffffff" pointer-events="none">A</text>
+            </g>
+
+            <!-- Botão B (Menor, Vermelho, abaixo à esquerda do A) -->
+            <g id="gc-b" data-button="b" class="svg-btn abxy-btn" filter="url(#ov-shadow)">
+              <circle class="press-ring" cx="98" cy="150" r="26" fill="none" stroke="#fb7185" stroke-width="3" />
+              <circle cx="98" cy="150" r="21" fill="url(#ov-btn-b)" stroke="var(--btn-ring)" stroke-width="2" />
+              <ellipse cx="92" cy="142" rx="7" ry="4" transform="rotate(-25 92 142)" fill="#ffffff" fill-opacity="0.25" pointer-events="none" />
+              <text x="98" y="156" text-anchor="middle" font-weight="800" font-size="16" fill="#ffffff" pointer-events="none">B</text>
+            </g>
+          </g>
+
+          <!-- C-Stick (Analógico Direito Amarelo com Gate Octogonal) -->
+          <g id="gc-stick-c" data-stick="c" class="stick-zone" data-cx="66" data-cy="214" data-max="26">
+            <circle cx="66" cy="214" r="52" fill="var(--well-bg)" stroke="var(--well-stroke)" stroke-width="1.8" />
+            <polygon points="66,172 96,184 108,214 96,244 66,256 36,244 24,214 36,184"
+                     fill="var(--gate-bg)" stroke="var(--gate-stroke)" stroke-width="2.5" stroke-linejoin="round" />
+            <g class="stick-cap stick-cap-c returning" filter="url(#ov-shadow)">
+              <circle cx="66" cy="214" r="22" fill="url(#ov-cstick-grad)" stroke="var(--cstick-stroke)" stroke-width="2" />
+              <text x="66" y="220" text-anchor="middle" font-weight="900" font-size="16" fill="#713f12" pointer-events="none">C</text>
+            </g>
+            <circle class="stick-hitbox" cx="66" cy="214" r="56" fill="transparent" cursor="pointer" />
+          </g>
+        </svg>
+      </div>
+    </div>
+
+    <!-- =========================================================
+         MODO 2: CONTROLE COMPLETO (CARCAÇA ESCULPIDA GAMECUBE)
+         ========================================================= -->
+    <div id="controls-full-layer">
+      <svg id="gc-full-svg" class="svg-pad-cluster w-full max-w-3xl max-h-full h-auto overflow-visible" viewBox="0 0 860 520" xmlns="http://www.w3.org/2000/svg" role="application" aria-label="Controle Nintendo GameCube Completo">
+        <defs>
+          <linearGradient id="full-shell-grad" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="var(--shell-top)" />
+            <stop offset="100%" stop-color="var(--shell-bot)" />
+          </linearGradient>
+          <linearGradient id="full-trig-grad" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="var(--trig-top)" />
+            <stop offset="100%" stop-color="var(--trig-bot)" />
+          </linearGradient>
+          <linearGradient id="full-z-grad" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="var(--z-top)" />
+            <stop offset="100%" stop-color="var(--z-bot)" />
+          </linearGradient>
+          <radialGradient id="full-stick-grad" cx="35%" cy="30%" r="70%">
+            <stop offset="0%" stop-color="var(--stick-top)" />
+            <stop offset="100%" stop-color="var(--stick-bot)" />
+          </radialGradient>
+          <radialGradient id="full-cstick-grad" cx="35%" cy="30%" r="70%">
+            <stop offset="0%" stop-color="var(--cstick-top)" />
+            <stop offset="100%" stop-color="var(--cstick-bot)" />
+          </radialGradient>
+          <linearGradient id="full-dpad-grad" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="var(--dpad-top)" />
+            <stop offset="100%" stop-color="var(--dpad-bot)" />
+          </linearGradient>
+          <radialGradient id="full-btn-a" cx="35%" cy="30%" r="70%">
+            <stop offset="0%" stop-color="var(--btn-a-1)" />
+            <stop offset="100%" stop-color="var(--btn-a-2)" />
+          </radialGradient>
+          <radialGradient id="full-btn-b" cx="35%" cy="30%" r="70%">
+            <stop offset="0%" stop-color="var(--btn-b-1)" />
+            <stop offset="100%" stop-color="var(--btn-b-2)" />
+          </radialGradient>
+          <linearGradient id="full-btn-xy" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="var(--btn-xy-1)" />
+            <stop offset="100%" stop-color="var(--btn-xy-2)" />
+          </linearGradient>
+          <filter id="full-shadow" x="-15%" y="-15%" width="130%" height="135%">
+            <feDropShadow dx="0" dy="10" stdDeviation="12" flood-color="#000" flood-opacity="0.65" />
+          </filter>
+          <filter id="full-btn-shadow" x="-20%" y="-20%" width="140%" height="140%">
+            <feDropShadow dx="0" dy="3" stdDeviation="3" flood-color="#000" flood-opacity="0.45" />
+          </filter>
+        </defs>
+
+        <!-- Gatilho L (Analógico + Digital) -->
+        <g id="gc-l" data-button="l" data-trigger="l" class="svg-btn svg-trigger">
+          <path d="M 118 82 C 132 42, 174 28, 250 28 L 288 28 C 296 28, 300 34, 300 42 L 300 84 L 118 84 Z"
+                fill="url(#full-trig-grad)" stroke="var(--trig-stroke)" stroke-width="2.5" />
+          <text x="212" y="56" text-anchor="middle" font-weight="800" font-size="18" fill="var(--btn-label)" pointer-events="none">L</text>
+        </g>
+
+        <!-- Botão Z (Roxo/Índigo) -->
+        <g id="gc-z" data-button="z" class="svg-btn">
+          <path d="M 548 56 C 548 44, 558 38, 572 38 L 626 38 C 638 38, 646 46, 646 58 L 646 84 L 548 84 Z"
+                fill="url(#full-z-grad)" stroke="var(--z-stroke)" stroke-width="2.5" />
+          <text x="597" y="67" text-anchor="middle" font-weight="800" font-size="16" fill="#ffffff" pointer-events="none">Z</text>
+        </g>
+
+        <!-- Gatilho R (Analógico + Digital) -->
+        <g id="gc-r" data-button="r" data-trigger="r" class="svg-btn svg-trigger">
+          <path d="M 742 82 C 728 42, 686 28, 610 28 L 572 28 C 564 28, 560 34, 560 42 L 560 84 L 742 84 Z"
+                fill="url(#full-trig-grad)" stroke="var(--trig-stroke)" stroke-width="2.5" />
+          <text x="648" y="56" text-anchor="middle" font-weight="800" font-size="18" fill="var(--btn-label)" pointer-events="none">R</text>
+        </g>
+
+        <!-- Carcaça Esculpida do Controle GameCube (Com punhos laterais e sub-clusters inferiores) -->
+        <g filter="url(#full-shadow)">
+          <path d="M 210 74 L 650 74
+                   C 738 74, 796 138, 804 234
+                   C 812 330, 796 456, 744 484
+                   C 700 508, 666 446, 644 388
+                   C 626 344, 608 386, 560 392
+                   C 514 398, 488 352, 430 352
+                   C 372 352, 346 398, 300 392
+                   C 252 386, 234 344, 216 388
+                   C 194 446, 160 508, 116 484
+                   C 64 456, 48 330, 56 234
+                   C 64 138, 122 74, 210 74 Z"
+                fill="url(#full-shell-grad)" stroke="var(--shell-stroke)" stroke-width="3.5" />
+          <path d="M 220 82 L 640 82" stroke="#ffffff" stroke-opacity="0.25" stroke-width="2" stroke-linecap="round" />
+        </g>
+
+        <!-- Marcação Central -->
+        <text x="430" y="128" text-anchor="middle" font-weight="900" font-size="14" letter-spacing="3.2" fill="var(--sub-label)">NINTENDO GAMECUBE</text>
+
+        <!-- Botão START/PAUSE Central -->
+        <g id="gc-start" data-button="start" class="svg-btn" filter="url(#full-btn-shadow)">
+          <circle class="press-ring" cx="430" cy="210" r="24" fill="none" stroke="var(--accent-glow)" stroke-width="3" />
+          <circle cx="430" cy="210" r="18" fill="url(#full-trig-grad)" stroke="var(--trig-stroke)" stroke-width="2" />
+          <text x="430" y="248" text-anchor="middle" font-weight="800" font-size="10.5" letter-spacing="1.2" fill="var(--sub-label)" pointer-events="none">START / PAUSE</text>
+        </g>
+
+        <!-- Control Stick Esquerdo (Gate Octogonal) -->
+        <g id="gc-stick-main" data-stick="main" class="stick-zone" data-cx="196" data-cy="198" data-max="36">
+          <circle cx="196" cy="198" r="76" fill="var(--well-bg)" stroke="var(--well-stroke)" stroke-width="2" />
+          <polygon points="196,136 240,154 258,198 240,242 196,260 152,242 134,198 152,154"
+                   fill="var(--gate-bg)" stroke="var(--gate-stroke)" stroke-width="3" stroke-linejoin="round" />
+          <g class="stick-cap stick-cap-main returning" filter="url(#full-btn-shadow)">
+            <circle cx="196" cy="198" r="35" fill="url(#full-stick-grad)" stroke="var(--stick-stroke)" stroke-width="2.5" />
+            <circle cx="196" cy="198" r="24" fill="none" stroke="rgba(255,255,255,0.35)" stroke-width="1.5" />
+            <circle cx="196" cy="198" r="15" fill="none" stroke="rgba(0,0,0,0.22)" stroke-width="1.5" />
+          </g>
+          <circle class="stick-hitbox" cx="196" cy="198" r="80" fill="transparent" cursor="pointer" />
+        </g>
+
+        <!-- D-Pad Inferior Esquerdo -->
+        <g class="dpad-zone" data-dpad="true" transform="translate(248, 272)">
+          <circle cx="54" cy="54" r="50" fill="var(--well-bg)" stroke="var(--well-stroke)" stroke-width="2" />
+          <g class="dpad-body" filter="url(#full-btn-shadow)">
+            <path d="M 41 14 L 67 14 C 69 14 70 15 70 17 L 70 38 L 91 38 C 93 38 94 39 94 41 L 94 67 C 94 69 93 70 91 70 L 70 70 L 70 91 C 70 93 69 94 67 94 L 41 94 C 39 94 38 93 38 91 L 38 70 L 17 70 C 15 70 14 69 14 67 L 14 41 C 14 39 15 38 17 38 L 38 38 L 38 17 C 38 15 39 14 41 14 Z"
+                  fill="url(#full-dpad-grad)" stroke="var(--dpad-stroke)" stroke-width="2" />
+            <g id="gc-dpad-up" data-button="up"><path class="dpad-arrow" d="M 54 20 L 62 32 L 46 32 Z" fill="var(--dpad-groove)" /></g>
+            <g id="gc-dpad-down" data-button="down"><path class="dpad-arrow" d="M 54 88 L 62 76 L 46 76 Z" fill="var(--dpad-groove)" /></g>
+            <g id="gc-dpad-left" data-button="left"><path class="dpad-arrow" d="M 20 54 L 32 46 L 32 62 Z" fill="var(--dpad-groove)" /></g>
+            <g id="gc-dpad-right" data-button="right"><path class="dpad-arrow" d="M 88 54 L 76 46 L 76 62 Z" fill="var(--dpad-groove)" /></g>
+          </g>
+          <circle class="dpad-hitbox" cx="54" cy="54" r="54" fill="transparent" cursor="pointer" />
+        </g>
+
+        <!-- C-Stick Inferior Direito (Amarelo + Gate Octogonal) -->
+        <g id="gc-stick-c" data-stick="c" class="stick-zone" data-cx="556" data-cy="326" data-max="26">
+          <circle cx="556" cy="326" r="52" fill="var(--well-bg)" stroke="var(--well-stroke)" stroke-width="2" />
+          <polygon points="556,284 586,296 598,326 586,356 556,368 526,356 514,326 526,296"
+                   fill="var(--gate-bg)" stroke="var(--gate-stroke)" stroke-width="2.5" stroke-linejoin="round" />
+          <g class="stick-cap stick-cap-c returning" filter="url(#full-btn-shadow)">
+            <circle cx="556" cy="326" r="22" fill="url(#full-cstick-grad)" stroke="var(--cstick-stroke)" stroke-width="2" />
+            <text x="556" y="332" text-anchor="middle" font-weight="900" font-size="16" fill="#713f12" pointer-events="none">C</text>
+          </g>
+          <circle class="stick-hitbox" cx="556" cy="326" r="56" fill="transparent" cursor="pointer" />
+        </g>
+
+        <!-- Cluster ABXY Direito (Fiel ao GameCube) -->
+        <g class="abxy-zone" data-abxy="true">
+          <circle cx="660" cy="202" r="96" fill="var(--well-bg)" stroke="var(--well-stroke)" stroke-width="2" />
+
+          <!-- Botão Y -->
+          <g id="gc-y" data-button="y" class="svg-btn abxy-btn" filter="url(#full-btn-shadow)">
+            <path d="M 616 132 C 638 116, 674 116, 694 130 C 702 136, 700 148, 690 152 C 672 142, 646 142, 628 154 C 618 158, 608 140, 616 132 Z"
+                  fill="url(#full-btn-xy)" stroke="var(--btn-ring)" stroke-width="2" />
+            <text x="656" y="141" text-anchor="middle" font-weight="800" font-size="14" fill="var(--btn-label)" pointer-events="none">Y</text>
+          </g>
+
+          <!-- Botão X -->
+          <g id="gc-x" data-button="x" class="svg-btn abxy-btn" filter="url(#full-btn-shadow)">
+            <path d="M 726 158 C 742 180, 742 216, 728 236 C 722 244, 710 242, 706 232 C 716 214, 716 188, 704 170 C 700 160, 718 150, 726 158 Z"
+                  fill="url(#full-btn-xy)" stroke="var(--btn-ring)" stroke-width="2" />
+            <text x="723" y="202" text-anchor="middle" font-weight="800" font-size="14" fill="var(--btn-label)" pointer-events="none">X</text>
+          </g>
+
+          <!-- Botão A -->
+          <g id="gc-a" data-button="a" class="svg-btn abxy-btn" filter="url(#full-btn-shadow)">
+            <circle class="press-ring" cx="660" cy="202" r="42" fill="none" stroke="#34d399" stroke-width="3" />
+            <circle cx="660" cy="202" r="36" fill="url(#full-btn-a)" stroke="var(--btn-ring)" stroke-width="2.5" />
+            <ellipse cx="649" cy="188" rx="13" ry="7" transform="rotate(-25 649 188)" fill="#ffffff" fill-opacity="0.26" pointer-events="none" />
+            <text x="660" y="211" text-anchor="middle" font-weight="900" font-size="25" fill="#ffffff" pointer-events="none">A</text>
+          </g>
+
+          <!-- Botão B -->
+          <g id="gc-b" data-button="b" class="svg-btn abxy-btn" filter="url(#full-btn-shadow)">
+            <circle class="press-ring" cx="598" cy="240" r="26" fill="none" stroke="#fb7185" stroke-width="3" />
+            <circle cx="598" cy="240" r="21" fill="url(#full-btn-b)" stroke="var(--btn-ring)" stroke-width="2" />
+            <ellipse cx="592" cy="232" rx="7" ry="4" transform="rotate(-25 592 232)" fill="#ffffff" fill-opacity="0.25" pointer-events="none" />
+            <text x="598" y="246" text-anchor="middle" font-weight="800" font-size="16" fill="#ffffff" pointer-events="none">B</text>
+          </g>
+        </g>
+      </svg>
+    </div>
+
+    <!-- =========================================================
+         DRAWER RETRÁTIL DE CONFIGURAÇÕES E EXPORTAÇÃO SVG
+         ========================================================= -->
+    <aside id="settings-drawer" class="closed fixed top-0 right-0 bottom-0 z-50 w-80 max-w-[90vw] bg-slate-950/95 border-l border-white/10 backdrop-blur-xl p-5 flex flex-col gap-4 overflow-y-auto shadow-2xl">
+      <div class="flex items-center justify-between border-b border-white/10 pb-3">
+        <div>
+          <h2 class="text-sm font-bold text-white">Configurações GameCube</h2>
+          <p class="text-[11px] text-slate-400">Dolphin SVG Overlay &amp; Engine</p>
+        </div>
+        <button id="btn-close-settings" type="button" class="w-8 h-8 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 flex items-center justify-center">
+          ✕
+        </button>
+      </div>
+
+      <!-- Modo de Layout -->
+      <div class="space-y-1.5">
+        <label class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Layout do Emulador</label>
+        <div class="grid grid-cols-2 gap-2">
+          <button data-layout="layout-overlay" class="layout-btn px-2.5 py-2 rounded-xl text-xs font-semibold bg-indigo-600 text-white shadow">
+            Overlay Paisagem
+          </button>
+          <button data-layout="layout-full" class="layout-btn px-2.5 py-2 rounded-xl text-xs font-semibold bg-slate-800 text-slate-300 hover:bg-slate-700">
+            Controle Completo
+          </button>
+        </div>
+      </div>
+
+      <!-- Skins -->
+      <div class="space-y-1.5">
+        <label class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Skin do Controle</label>
+        <div class="grid grid-cols-2 gap-1.5">
+          <button data-skin="skin-dolphin" class="skin-btn px-2.5 py-2 rounded-xl text-xs font-semibold text-left bg-indigo-600 text-white shadow">
+            Dolphin HUD
+          </button>
+          <button data-skin="skin-indigo" class="skin-btn px-2.5 py-2 rounded-xl text-xs font-semibold text-left bg-slate-800 text-slate-300 hover:bg-slate-700">
+            Indigo DOL-001
+          </button>
+          <button data-skin="skin-orange" class="skin-btn px-2.5 py-2 rounded-xl text-xs font-semibold text-left bg-slate-800 text-slate-300 hover:bg-slate-700">
+            Spice Orange
+          </button>
+          <button data-skin="skin-platinum" class="skin-btn px-2.5 py-2 rounded-xl text-xs font-semibold text-left bg-slate-800 text-slate-300 hover:bg-slate-700">
+            Platinum Silver
+          </button>
+        </div>
+      </div>
+
+      <!-- Sliders: Opacidade, Escala e Deadzone -->
+      <div class="space-y-3 bg-slate-900/70 p-3 rounded-xl border border-white/5">
+        <div>
+          <div class="flex justify-between text-xs mb-1">
+            <span class="text-slate-300">Opacidade</span>
+            <span id="val-opacity" class="font-mono-code text-indigo-400">90%</span>
+          </div>
+          <input id="slider-opacity" type="range" min="20" max="100" value="90" class="w-full cursor-pointer" />
+        </div>
+        <div>
+          <div class="flex justify-between text-xs mb-1">
+            <span class="text-slate-300">Escala dos Botões</span>
+            <span id="val-scale" class="font-mono-code text-indigo-400">100%</span>
+          </div>
+          <input id="slider-scale" type="range" min="70" max="130" value="100" class="w-full cursor-pointer" />
+        </div>
+        <div>
+          <div class="flex justify-between text-xs mb-1">
+            <span class="text-slate-300">Deadzone Analógicos</span>
+            <span id="val-deadzone" class="font-mono-code text-indigo-400">12%</span>
+          </div>
+          <input id="slider-deadzone" type="range" min="0" max="35" value="12" class="w-full cursor-pointer" />
+        </div>
+      </div>
+
+      <!-- Toggles -->
+      <div class="space-y-2 text-xs">
+        <label class="flex items-center justify-between bg-slate-900/70 px-3 py-2 rounded-xl border border-white/5 cursor-pointer">
+          <span class="text-slate-200 font-medium">Tela Widescreen (16:9)</span>
+          <input id="toggle-widescreen" type="checkbox" class="w-4 h-4 accent-indigo-500" />
+        </label>
+        <label class="flex items-center justify-between bg-slate-900/70 px-3 py-2 rounded-xl border border-white/5 cursor-pointer">
+          <span class="text-slate-200 font-medium">Telemetria HUD</span>
+          <input id="toggle-hud" type="checkbox" checked class="w-4 h-4 accent-indigo-500" />
+        </label>
+        <label class="flex items-center justify-between bg-slate-900/70 px-3 py-2 rounded-xl border border-white/5 cursor-pointer">
+          <span class="text-slate-200 font-medium">Filtro Scanlines / CRT</span>
+          <input id="toggle-crt" type="checkbox" checked class="w-4 h-4 accent-indigo-500" />
+        </label>
+        <label class="flex items-center justify-between bg-slate-900/70 px-3 py-2 rounded-xl border border-white/5 cursor-pointer">
+          <span class="text-slate-200 font-medium">Vibração Háptica</span>
+          <input id="toggle-haptic" type="checkbox" checked class="w-4 h-4 accent-indigo-500" />
+        </label>
+      </div>
+
+      <!-- Exportação SVG -->
+      <div class="space-y-2 pt-2 border-t border-white/10">
+        <label class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Exportar SVG Vetorial</label>
+        <div class="grid grid-cols-2 gap-2">
+          <button id="btn-copy-svg" type="button" class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-slate-200 border border-white/10">
+            Copiar SVG
+          </button>
+          <button id="btn-download-svg" type="button" class="px-3 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-xs font-semibold text-white shadow">
+            Baixar .SVG
+          </button>
+        </div>
+      </div>
+
+      <!-- Referência de Teclado -->
+      <div class="mt-auto text-[11px] text-slate-400 bg-slate-900/60 p-3 rounded-xl border border-white/5 space-y-1">
+        <p class="font-semibold text-slate-300 mb-1">Mapeamento de Teclado</p>
+        <p>Analógico: <span class="text-white font-mono-code">WASD</span> · C-Stick: <span class="text-white font-mono-code">Setas</span></p>
+        <p>A / B / X / Y: <span class="text-white font-mono-code">J / K / I / U</span></p>
+        <p>L / R / Z: <span class="text-white font-mono-code">Q / E / O</span> · Start: <span class="text-white font-mono-code">Enter</span></p>
+        <p>D-Pad: <span class="text-white font-mono-code">T F G H</span> ou <span class="text-white font-mono-code">1 2 3 4</span></p>
+      </div>
+    </aside>
+
+    <!-- Toast -->
+    <div id="toast" class="fixed bottom-4 left-1/2 -translate-x-1/2 z-50 pointer-events-none opacity-0 translate-y-2 transition-all duration-200 bg-slate-900/95 border border-indigo-400/40 text-white px-4 py-2 rounded-xl shadow-2xl text-xs font-semibold">
+      Notificação
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      /* =========================================================
+         1. BITS PADRÃO GAMECUBE (12 BOTÕES DIGITAIS)
+         ========================================================= */
+      const GC_BITS = {
+        a:     1 << 0,
+        b:     1 << 1,
+        x:     1 << 2,
+        y:     1 << 3,
+        start: 1 << 4,
+        z:     1 << 5,
+        l:     1 << 6,
+        r:     1 << 7,
+        up:    1 << 8,
+        down:  1 << 9,
+        left:  1 << 10,
+        right: 1 << 11
+      };
+      const ALL_BUTTONS = Object.keys(GC_BITS);
+
+      // Estado consolidado
+      const state = {
+        sticks: { main: { x: 0, y: 0 }, c: { x: 0, y: 0 } },
+        triggers: { l: 0, r: 0 },
+        buttons: {}
+      };
+      ALL_BUTTONS.forEach(b => (state.buttons[b] = false));
+
+      let deadzone = 0.12;
+
+      // Fontes de entrada independentes
+      const keyButtons = new Set();
+      const keyAxes = { mainX: 0, mainY: 0, cX: 0, cY: 0 };
+      const gpButtons = new Set();
+      const gpAxes = { mainX: 0, mainY: 0, cX: 0, cY: 0, l: 0, r: 0 };
+      const touchPointers = new Map(); // pointerId -> { type, ... }
+
+      const rootEl = document.getElementById('emulator-root');
+      const hudBitmask = document.getElementById('hud-bitmask');
+      const hudMain = document.getElementById('hud-main');
+      const hudCstick = document.getElementById('hud-cstick');
+      const hudTrig = document.getElementById('hud-trig');
+      const toggleHaptic = document.getElementById('toggle-haptic');
+      const gamepadIndicator = document.getElementById('gamepad-indicator');
+
+      function vibrate(ms) {
+        if (toggleHaptic.checked && navigator.vibrate) {
+          try { navigator.vibrate(ms); } catch (_) {}
+        }
+      }
+
+      function applyDeadzone(x, y) {
+        const mag = Math.hypot(x, y);
+        if (mag < deadzone) return { x: 0, y: 0 };
+        const clamped = Math.min(1, (mag - deadzone) / (1 - deadzone));
+        return { x: (x / mag) * clamped, y: (y / mag) * clamped };
+      }
+
+      function computeBitmask() {
+        let m = 0;
+        for (const b of ALL_BUTTONS) {
+          if (state.buttons[b]) m |= GC_BITS[b];
+        }
+        return m;
+      }
+
+      /* =========================================================
+         2. ATUALIZAÇÃO VISUAL DOS SVGs + EVENTO 'gc-input'
+         ========================================================= */
+      function updateVisuals(prevButtons) {
+        // Botões digitais
+        for (const b of ALL_BUTTONS) {
+          const pressed = state.buttons[b];
+          if (prevButtons[b] !== pressed) {
+            if (pressed) vibrate(10);
+            rootEl.querySelectorAll(`[data-button="${b}"]`).forEach(el => {
+              const arrow = el.querySelector('.dpad-arrow');
+              if (arrow) {
+                arrow.classList.toggle('pressed', pressed);
+              } else {
+                el.classList.toggle('pressed', pressed);
+              }
+            });
+          }
+        }
+
+        // Inclinação do D-Pad
+        rootEl.querySelectorAll('.dpad-body').forEach(body => {
+          body.classList.toggle('tilt-up', state.buttons.up);
+          body.classList.toggle('tilt-down', state.buttons.down);
+          body.classList.toggle('tilt-left', state.buttons.left);
+          body.classList.toggle('tilt-right', state.buttons.right);
+        });
+
+        // Deslocamento visual dos Analógicos
+        rootEl.querySelectorAll('.stick-cap-main').forEach(cap => {
+          const max = Number(cap.closest('.stick-zone')?.getAttribute('data-max') || 36);
+          const dx = state.sticks.main.x * max;
+          const dy = state.sticks.main.y * max;
+          cap.style.transform = `translate(${dx.toFixed(1)}px, ${dy.toFixed(1)}px)`;
+        });
+        rootEl.querySelectorAll('.stick-cap-c').forEach(cap => {
+          const max = Number(cap.closest('.stick-zone')?.getAttribute('data-max') || 26);
+          const dx = state.sticks.c.x * max;
+          const dy = state.sticks.c.y * max;
+          cap.style.transform = `translate(${dx.toFixed(1)}px, ${dy.toFixed(1)}px)`;
+        });
+
+        // Barras de Pressão Analógica L e R
+        rootEl.querySelectorAll('.trigger-bar-l').forEach(bar => {
+          const maxW = bar.closest('#gc-full-svg') ? 128 : 120;
+          bar.setAttribute('width', (state.triggers.l * maxW).toFixed(1));
+        });
+        rootEl.querySelectorAll('.trigger-bar-r').forEach(bar => {
+          const maxW = bar.closest('#gc-full-svg') ? 128 : 114;
+          bar.setAttribute('width', (state.triggers.r * maxW).toFixed(1));
+        });
+
+        // Telemetria HUD
+        const bitmask = computeBitmask();
+        hudBitmask.textContent = '0x' + bitmask.toString(16).toUpperCase().padStart(4, '0');
+        hudMain.textContent = `${state.sticks.main.x.toFixed(2)},${(-state.sticks.main.y).toFixed(2)}`;
+        hudCstick.textContent = `${state.sticks.c.x.toFixed(2)},${(-state.sticks.c.y).toFixed(2)}`;
+        hudTrig.textContent = `${Math.round(state.triggers.l * 100)}%/${Math.round(state.triggers.r * 100)}%`;
+
+        window.dispatchEvent(new CustomEvent('gc-input', {
+          detail: {
+            sticks: {
+              main: { x: state.sticks.main.x, y: state.sticks.main.y },
+              c: { x: state.sticks.c.x, y: state.sticks.c.y }
+            },
+            triggers: { l: state.triggers.l, r: state.triggers.r },
+            buttons: { ...state.buttons },
+            bitmask
+          }
+        }));
+      }
+
+      function syncAllInputs() {
+        const prevButtons = { ...state.buttons };
+
+        // Mescla botões digitais
+        const mergedBtns = new Set([...keyButtons, ...gpButtons]);
+        let touchMain = null;
+        let touchC = null;
+        let touchL = 0;
+        let touchR = 0;
+
+        for (const p of touchPointers.values()) {
+          if (p.type === 'stick') {
+            if (p.stick === 'main') touchMain = { x: p.x, y: p.y };
+            if (p.stick === 'c') touchC = { x: p.x, y: p.y };
+          } else if (p.type === 'trigger') {
+            if (p.trigger === 'l') {
+              touchL = Math.max(touchL, p.value);
+              if (p.value >= 0.92) mergedBtns.add('l');
+            } else {
+              touchR = Math.max(touchR, p.value);
+              if (p.value >= 0.92) mergedBtns.add('r');
+            }
+          } else if (p.buttons) {
+            p.buttons.forEach(b => mergedBtns.add(b));
+          }
+        }
+
+        for (const b of ALL_BUTTONS) {
+          state.buttons[b] = mergedBtns.has(b);
+        }
+
+        // Mescla Sticks (prioridade: toque > teclado > gamepad)
+        if (touchMain) {
+          state.sticks.main = applyDeadzone(touchMain.x, touchMain.y);
+        } else if (keyAxes.mainX !== 0 || keyAxes.mainY !== 0) {
+          const mag = Math.hypot(keyAxes.mainX, keyAxes.mainY) || 1;
+          state.sticks.main = { x: keyAxes.mainX / mag, y: keyAxes.mainY / mag };
+        } else {
+          state.sticks.main = applyDeadzone(gpAxes.mainX, gpAxes.mainY);
+        }
+
+        if (touchC) {
+          state.sticks.c = applyDeadzone(touchC.x, touchC.y);
+        } else if (keyAxes.cX !== 0 || keyAxes.cY !== 0) {
+          const mag = Math.hypot(keyAxes.cX, keyAxes.cY) || 1;
+          state.sticks.c = { x: keyAxes.cX / mag, y: keyAxes.cY / mag };
+        } else {
+          state.sticks.c = applyDeadzone(gpAxes.cX, gpAxes.cY);
+        }
+
+        // Mescla Gatilhos Analógicos L e R
+        state.triggers.l = Math.max(touchL, gpAxes.l, keyButtons.has('l') ? 1 : 0);
+        state.triggers.r = Math.max(touchR, gpAxes.r, keyButtons.has('r') ? 1 : 0);
+
+        updateVisuals(prevButtons);
+      }
+
+      /* =========================================================
+         3. ENGINE MULTI-TOUCH (STICKS, GATILHOS, D-PAD, ABXY)
+         ========================================================= */
+      function resolveDpad(dpadZone, clientX, clientY) {
+        const hitbox = dpadZone.querySelector('.dpad-hitbox');
+        const rect = hitbox.getBoundingClientRect();
+        const dx = clientX - (rect.left + rect.width / 2);
+        const dy = clientY - (rect.top + rect.height / 2);
+        if (Math.hypot(dx, dy) < rect.width * 0.14) return [];
+
+        const ang = Math.atan2(dy, dx) * (180 / Math.PI);
+        const dirs = [];
+        if (ang >= -157.5 && ang <= -22.5) dirs.push('up');
+        if (ang >= 22.5 && ang <= 157.5) dirs.push('down');
+        if (ang >= -67.5 && ang <= 67.5) dirs.push('right');
+        if (ang >= 112.5 || ang <= -112.5) dirs.push('left');
+        return dirs;
+      }
+
+      function resolveAbxy(abxyZone, clientX, clientY) {
+        const hits = [];
+        abxyZone.querySelectorAll('.abxy-btn').forEach(btn => {
+          const rect = btn.getBoundingClientRect();
+          const cx = rect.left + rect.width / 2;
+          const cy = rect.top + rect.height / 2;
+          const rad = Math.max(rect.width, rect.height) * 0.62;
+          if (Math.hypot(clientX - cx, clientY - cy) <= rad) {
+            hits.push(btn.getAttribute('data-button'));
+          }
+        });
+        return hits;
+      }
+
+      function computeStickVector(zone, clientX, clientY) {
+        const hitbox = zone.querySelector('.stick-hitbox');
+        const rect = hitbox.getBoundingClientRect();
+        const cx = rect.left + rect.width / 2;
+        const cy = rect.top + rect.height / 2;
+        const maxR = rect.width * 0.36;
+        let dx = (clientX - cx) / maxR;
+        let dy = (clientY - cy) / maxR;
+        const mag = Math.hypot(dx, dy);
+        if (mag > 1) { dx /= mag; dy /= mag; }
+        return { x: dx, y: dy };
+      }
+
+      window.addEventListener('pointerdown', (e) => {
+        if (!e.target.closest('.svg-pad-cluster')) return;
+        e.preventDefault();
+
+        const stickZone = e.target.closest('.stick-zone');
+        if (stickZone) {
+          const stickName = stickZone.getAttribute('data-stick');
+          stickZone.querySelector('.stick-cap')?.classList.remove('returning');
+          const v = computeStickVector(stickZone, e.clientX, e.clientY);
+          touchPointers.set(e.pointerId, { type: 'stick', stick: stickName, zone: stickZone, x: v.x, y: v.y });
+          syncAllInputs();
+          return;
+        }
+
+        const trigEl = e.target.closest('[data-trigger]');
+        if (trigEl) {
+          const tName = trigEl.getAttribute('data-trigger');
+          touchPointers.set(e.pointerId, { type: 'trigger', trigger: tName, startY: e.clientY, value: 1.0 });
+          syncAllInputs();
+          return;
+        }
+
+        const dpadZone = e.target.closest('.dpad-zone');
+        if (dpadZone) {
+          touchPointers.set(e.pointerId, { type: 'dpad', zone: dpadZone, buttons: resolveDpad(dpadZone, e.clientX, e.clientY) });
+          syncAllInputs();
+          return;
+        }
+
+        const abxyZone = e.target.closest('.abxy-zone');
+        if (abxyZone) {
+          touchPointers.set(e.pointerId, { type: 'abxy', zone: abxyZone, buttons: resolveAbxy(abxyZone, e.clientX, e.clientY) });
+          syncAllInputs();
+          return;
+        }
+
+        const simpleBtn = e.target.closest('[data-button]');
+        if (simpleBtn) {
+          touchPointers.set(e.pointerId, { type: 'btn', buttons: [simpleBtn.getAttribute('data-button')] });
+          syncAllInputs();
+        }
+      }, { passive: false });
+
+      window.addEventListener('pointermove', (e) => {
+        const p = touchPointers.get(e.pointerId);
+        if (!p) return;
+        e.preventDefault();
+
+        if (p.type === 'stick') {
+          const v = computeStickVector(p.zone, e.clientX, e.clientY);
+          p.x = v.x;
+          p.y = v.y;
+        } else if (p.type === 'trigger') {
+          // Arrastar para baixo/cima ajusta a pressão analógica entre 25% e 100%
+          const delta = (e.clientY - p.startY) / 45;
+          p.value = Math.max(0.25, Math.min(1, 0.65 + delta));
+        } else if (p.type === 'dpad') {
+          p.buttons = resolveDpad(p.zone, e.clientX, e.clientY);
+        } else if (p.type === 'abxy') {
+          p.buttons = resolveAbxy(p.zone, e.clientX, e.clientY);
+        }
+        syncAllInputs();
+      }, { passive: false });
+
+      function endPointer(e) {
+        const p = touchPointers.get(e.pointerId);
+        if (!p) return;
+        if (p.type === 'stick') {
+          p.zone.querySelector('.stick-cap')?.classList.add('returning');
+        }
+        touchPointers.delete(e.pointerId);
+        syncAllInputs();
+      }
+      window.addEventListener('pointerup', endPointer);
+      window.addEventListener('pointercancel', endPointer);
+
+      /* =========================================================
+         4. TECLADO + GAMEPAD API
+         ========================================================= */
+      const heldKeys = new Set();
+      const BTN_KEY_MAP = {
+        KeyJ: 'a',
+        KeyK: 'b',
+        KeyI: 'x',
+        KeyU: 'y',
+        KeyQ: 'l',
+        KeyE: 'r',
+        KeyO: 'z',
+        Enter: 'start',
+        KeyT: 'up', Digit1: 'up',
+        KeyG: 'down', Digit2: 'down',
+        KeyF: 'left', Digit3: 'left',
+        KeyH: 'right', Digit4: 'right'
+      };
+
+      function updateKeyboardAxes() {
+        keyAxes.mainX = (heldKeys.has('KeyD') ? 1 : 0) - (heldKeys.has('KeyA') ? 1 : 0);
+        keyAxes.mainY = (heldKeys.has('KeyS') ? 1 : 0) - (heldKeys.has('KeyW') ? 1 : 0);
+        keyAxes.cX = (heldKeys.has('ArrowRight') ? 1 : 0) - (heldKeys.has('ArrowLeft') ? 1 : 0);
+        keyAxes.cY = (heldKeys.has('ArrowDown') ? 1 : 0) - (heldKeys.has('ArrowUp') ? 1 : 0);
+      }
+
+      window.addEventListener('keydown', (e) => {
+        if (e.code.startsWith('Arrow') || e.code === 'Enter') e.preventDefault();
+        heldKeys.add(e.code);
+        if (BTN_KEY_MAP[e.code]) keyButtons.add(BTN_KEY_MAP[e.code]);
+        updateKeyboardAxes();
+        syncAllInputs();
+      });
+
+      window.addEventListener('keyup', (e) => {
+        heldKeys.delete(e.code);
+        if (BTN_KEY_MAP[e.code]) keyButtons.delete(BTN_KEY_MAP[e.code]);
+        updateKeyboardAxes();
+        syncAllInputs();
+      });
+
+      window.addEventListener('blur', () => {
+        heldKeys.clear();
+        keyButtons.clear();
+        touchPointers.clear();
+        updateKeyboardAxes();
+        syncAllInputs();
+      });
+
+      function pollGamepads() {
+        const pads = navigator.getGamepads ? navigator.getGamepads() : [];
+        let connected = false;
+        gpButtons.clear();
+        gpAxes.mainX = gpAxes.mainY = gpAxes.cX = gpAxes.cY = gpAxes.l = gpAxes.r = 0;
+
+        for (const gp of pads) {
+          if (!gp) continue;
+          connected = true;
+          const b = gp.buttons;
+          if (b[0]?.pressed) gpButtons.add('a');
+          if (b[1]?.pressed) gpButtons.add('b');
+          if (b[2]?.pressed) gpButtons.add('x');
+          if (b[3]?.pressed) gpButtons.add('y');
+          if (b[5]?.pressed) gpButtons.add('z');
+          if (b[9]?.pressed) gpButtons.add('start');
+          if (b[12]?.pressed) gpButtons.add('up');
+          if (b[13]?.pressed) gpButtons.add('down');
+          if (b[14]?.pressed) gpButtons.add('left');
+          if (b[15]?.pressed) gpButtons.add('right');
+          gpAxes.l = b[6]?.value || 0;
+          gpAxes.r = b[7]?.value || 0;
+          if (gpAxes.l >= 0.9) gpButtons.add('l');
+          if (gpAxes.r >= 0.9) gpButtons.add('r');
+          gpAxes.mainX = gp.axes[0] || 0;
+          gpAxes.mainY = gp.axes[1] || 0;
+          gpAxes.cX = gp.axes[2] || 0;
+          gpAxes.cY = gp.axes[3] || 0;
+        }
+
+        gamepadIndicator.classList.toggle('hidden', !connected);
+        if (connected) syncAllInputs();
+      }
+
+      window.addEventListener('gc-input', (e) => {
+        try {
+          if (window.AndroidControls && AndroidControls.update) {
+            AndroidControls.update(JSON.stringify(e.detail));
+          }
+        } catch (_) {}
+      });
+
+    })();
+  </script>
+</body>
+</html>

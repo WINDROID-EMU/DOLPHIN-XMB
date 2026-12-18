@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="130 150 116 116" width="116" height="116"><style>text { font-family: Inter, system-ui, sans-serif; } .press-ring { opacity: 0; }</style><defs><linearGradient id="ov-trig-grad" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="rgba(52, 62, 86, 0.78)" />
+              <stop offset="100%" stop-color="rgba(22, 28, 44, 0.9)" />
+            </linearGradient>
+            <linearGradient id="ov-z-grad" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="rgba(99, 102, 241, 0.88)" />
+              <stop offset="100%" stop-color="rgba(55, 48, 163, 0.95)" />
+            </linearGradient>
+            <filter id="ov-shadow" x="-20%" y="-20%" width="140%" height="140%">
+              <feDropShadow dx="0" dy="4" stdDeviation="4" flood-color="#000" flood-opacity="0.55" />
+            </filter>
+          <radialGradient id="ov-stick-grad" cx="35%" cy="30%" r="70%">
+              <stop offset="0%" stop-color="#cbd5e1" />
+              <stop offset="100%" stop-color="#64748b" />
+            </radialGradient>
+            <linearGradient id="ov-dpad-grad" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="rgba(45, 53, 76, 0.88)" />
+              <stop offset="100%" stop-color="rgba(18, 22, 36, 0.95)" />
+            </linearGradient>
+          <radialGradient id="ov-btn-a" cx="35%" cy="30%" r="70%">
+              <stop offset="0%" stop-color="#10b981" />
+              <stop offset="100%" stop-color="#008a63" />
+            </radialGradient>
+            <radialGradient id="ov-btn-b" cx="35%" cy="30%" r="70%">
+              <stop offset="0%" stop-color="#ef4444" />
+              <stop offset="100%" stop-color="#b91c1c" />
+            </radialGradient>
+            <linearGradient id="ov-btn-xy" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="rgba(148, 163, 184, 0.85)" />
+              <stop offset="100%" stop-color="rgba(71, 85, 105, 0.94)" />
+            </linearGradient>
+            <radialGradient id="ov-cstick-grad" cx="35%" cy="30%" r="70%">
+              <stop offset="0%" stop-color="#fde047" />
+              <stop offset="100%" stop-color="#ca8a04" />
+            </radialGradient>
+          </defs><g class="dpad-zone" data-dpad="true" transform="translate(132, 152)">
+            <circle cx="56" cy="56" r="52" fill="rgba(8, 10, 18, 0.65)" stroke="rgba(255, 255, 255, 0.18)" stroke-width="1.8" />
+            <g class="dpad-body" filter="url(#ov-shadow)">
+              <path d="M 43 14 L 69 14 C 71 14 72 15 72 17 L 72 40 L 95 40 C 97 40 98 41 98 43 L 98 69 C 98 71 97 72 95 72 L 72 72 L 72 95 C 72 97 71 98 69 98 L 43 98 C 41 98 40 97 40 95 L 40 72 L 17 72 C 15 72 14 71 14 69 L 14 43 C 14 41 15 40 17 40 L 40 40 L 40 17 C 40 15 41 14 43 14 Z" fill="url(#ov-dpad-grad)" stroke="rgba(255, 255, 255, 0.32)" stroke-width="2" />
+              <g id="gc-dpad-up" data-button="up"><path class="dpad-arrow" d="M 56 20 L 64 33 L 48 33 Z" fill="rgba(255, 255, 255, 0.25)" /></g>
+              <g id="gc-dpad-down" data-button="down"><path class="dpad-arrow" d="M 56 92 L 64 79 L 48 79 Z" fill="rgba(255, 255, 255, 0.25)" /></g>
+              <g id="gc-dpad-left" data-button="left"><path class="dpad-arrow" d="M 20 56 L 33 48 L 33 64 Z" fill="rgba(255, 255, 255, 0.25)" /></g>
+              <g id="gc-dpad-right" data-button="right"><path class="dpad-arrow" d="M 92 56 L 79 48 L 79 64 Z" fill="rgba(255, 255, 255, 0.25)" /></g>
+            </g>
+            <circle class="dpad-hitbox" cx="56" cy="56" r="56" fill="transparent" cursor="pointer" />
+          </g>
+        </svg>
