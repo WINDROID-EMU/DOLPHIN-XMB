@@ -18,6 +18,7 @@ import java.lang.ref.WeakReference
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.Collections
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 
 /**
@@ -28,6 +29,9 @@ object XmbCoverLoader {
     private val mainHandler = Handler(Looper.getMainLooper())
     private val executor = Executors.newFixedThreadPool(2)
     private val inFlight = Collections.synchronizedSet(mutableSetOf<String>())
+    private val resolvedPaths = ConcurrentHashMap<String, String>()
+    private val failedUntil = ConcurrentHashMap<String, Long>()
+    @Volatile private var cachedDir: File? = null
     private val memCache = LruCache<String, Bitmap>(120)
     private const val FAIL_RETRY_MS = 60L * 60L * 1000L
 
@@ -83,10 +87,12 @@ object XmbCoverLoader {
     }
 
     private fun cacheDir(context: Context): File {
-        val dir = File(context.cacheDir, "xmb_covers")
+        cachedDir?.let { return it }
+        val dir = File(context.applicationContext.cacheDir, "xmb_covers")
         if (!dir.exists()) {
             dir.mkdirs()
         }
+        cachedDir = dir
         return dir
     }
 
@@ -181,26 +187,40 @@ object XmbCoverLoader {
         onLoaded: () -> Unit
     ): String? {
         val key = "store_${platform}_${item.title.hashCode()}"
-        val file = File(cacheDir(context), "$key.png")
-        if (file.exists() && file.length() > 0L) {
-            if (isValidImage(file)) {
-                return file.absolutePath
-            }
-            file.delete()
-        }
-        val failFile = File(cacheDir(context), "$key.fail")
-        if (failFile.exists() && System.currentTimeMillis() - failFile.lastModified() < FAIL_RETRY_MS) {
+        resolvedPaths[key]?.let { return it }
+        val now = System.currentTimeMillis()
+        val failExpiry = failedUntil[key]
+        if (failExpiry != null && now < failExpiry) {
             return null
         }
         if (inFlight.add(key)) {
+            val appCtx = context.applicationContext
             val url = StoreCatalog.buildLibretroBoxartUrl(item.title, platform)
             executor.execute {
                 try {
+                    val dir = cacheDir(appCtx)
+                    val file = File(dir, "$key.png")
+                    if (file.exists() && file.length() > 0L) {
+                        if (isValidImage(file)) {
+                            resolvedPaths[key] = file.absolutePath
+                            mainHandler.post { onLoaded() }
+                            return@execute
+                        }
+                        file.delete()
+                    }
+                    val failFile = File(dir, "$key.fail")
+                    if (failFile.exists() && System.currentTimeMillis() - failFile.lastModified() < FAIL_RETRY_MS) {
+                        failedUntil[key] = failFile.lastModified() + FAIL_RETRY_MS
+                        return@execute
+                    }
                     if (downloadCover(url, file)) {
                         failFile.delete()
+                        failedUntil.remove(key)
+                        resolvedPaths[key] = file.absolutePath
                         mainHandler.post { onLoaded() }
                     } else {
                         failFile.writeText("failed")
+                        failedUntil[key] = System.currentTimeMillis() + FAIL_RETRY_MS
                     }
                 } finally {
                     inFlight.remove(key)
@@ -211,6 +231,8 @@ object XmbCoverLoader {
     }
 
     fun clearCache(context: Context): Int {
+        resolvedPaths.clear()
+        failedUntil.clear()
         val dir = cacheDir(context)
         val files = dir.listFiles() ?: return 0
         var deleted = 0

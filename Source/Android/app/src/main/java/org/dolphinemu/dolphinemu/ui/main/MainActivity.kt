@@ -177,6 +177,7 @@ class MainActivity : AppCompatActivity(), MainView, OnRefreshListener, ThemeProv
         TorrentStoreManager.init(this)
         TorrentStoreManager.addListener(storeListener)
         loadCachedOrFetchStore()
+        ensureNotificationPermissionForStore()
 
         presenter.onCreate()
 
@@ -483,7 +484,6 @@ class MainActivity : AppCompatActivity(), MainView, OnRefreshListener, ThemeProv
         val allTasks = TorrentStoreManager.getAllTasks()
         val pendingCount = allTasks.count { it.state != TorrentStoreManager.DownloadState.COMPLETED }
         val completedCount = allTasks.count { it.state == TorrentStoreManager.DownloadState.COMPLETED }
-        val dlDirPath = PrefsHelper.getStoreDownloadDir(this).absolutePath
 
         if (pendingCount > 0) {
             addStoreRow(
@@ -526,7 +526,7 @@ class MainActivity : AppCompatActivity(), MainView, OnRefreshListener, ThemeProv
             }
         }
 
-        val displayLimit = 250
+        val displayLimit = 60
         for (entry in filtered.take(displayLimit)) {
             val item = entry.item
             val sizeLabel = if (item.sizeBytes > 0L) {
@@ -550,6 +550,7 @@ class MainActivity : AppCompatActivity(), MainView, OnRefreshListener, ThemeProv
                 coverPath = coverPath,
                 subtitleIconAsset = if (item.hasAchievements) Xmb.ICON_ACHIEVEMENTS else null
             ) {
+                val dlDirPath = PrefsHelper.getStoreDownloadDir(this).absolutePath
                 XmbDialog.show(
                     activity = this,
                     title = item.title,
@@ -558,6 +559,7 @@ class MainActivity : AppCompatActivity(), MainView, OnRefreshListener, ThemeProv
                     primaryLabel = "Baixar",
                     onPrimary = {
                         ensureStorageAccessForStore {
+                            ensureNotificationPermissionForStore()
                             TorrentStoreManager.startDownload(
                                 context = this,
                                 title = item.title,
@@ -568,7 +570,9 @@ class MainActivity : AppCompatActivity(), MainView, OnRefreshListener, ThemeProv
                                 sourceUrl = item.sourceUrl,
                                 isHttpDirect = item.isHttpDirect,
                                 romDetailUrl = item.romDetailUrl,
-                                cachedTorrentBytes = storeCachedTorrentBytes
+                                cachedTorrentBytes = storeCachedTorrentBytes,
+                                platform = entry.tag.lowercase(Locale.US),
+                                coverPath = coverPath
                             )
                             XmbToast.show(this, "Download adicionado: ${item.title}", Xmb.ICON_NETWORK)
                             rebuildItems()
@@ -687,6 +691,19 @@ class MainActivity : AppCompatActivity(), MainView, OnRefreshListener, ThemeProv
             }
             rebuildItems()
             showDownloadManagerDialog()
+        }
+    }
+
+    private val requestNotificationPermission = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { _ -> }
+
+    private fun ensureNotificationPermissionForStore() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) !=
+            android.content.pm.PackageManager.PERMISSION_GRANTED
+        ) {
+            requestNotificationPermission.launch(android.Manifest.permission.POST_NOTIFICATIONS)
         }
     }
 

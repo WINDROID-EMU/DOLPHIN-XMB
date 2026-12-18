@@ -5,20 +5,16 @@ package org.dolphinemu.dolphinemu.fragments
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
-import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.text.InputType
 import android.text.TextUtils
 import android.text.format.DateUtils
-import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.widget.EditText
 import android.widget.FrameLayout
-import android.widget.ImageView
 import android.widget.LinearLayout
-import android.widget.ScrollView
 import android.widget.SeekBar
 import android.widget.TextView
 import androidx.core.view.ViewCompat
@@ -57,44 +53,34 @@ import org.dolphinemu.dolphinemu.services.GameFileCacheManager
 import org.dolphinemu.dolphinemu.ui.xmb.Xmb
 import org.dolphinemu.dolphinemu.ui.xmb.XmbCheats
 import org.dolphinemu.dolphinemu.ui.xmb.XmbDialog
-import org.dolphinemu.dolphinemu.ui.xmb.XmbGlyphs
 import org.dolphinemu.dolphinemu.ui.xmb.XmbItem
 import org.dolphinemu.dolphinemu.ui.xmb.XmbItemList
 import org.dolphinemu.dolphinemu.ui.xmb.XmbSettings
 import org.dolphinemu.dolphinemu.ui.xmb.XmbSettingsView
 import org.dolphinemu.dolphinemu.ui.xmb.XmbSound
 import org.dolphinemu.dolphinemu.ui.xmb.XmbToast
-import org.dolphinemu.dolphinemu.ui.xmb.XmbWaveBackground
 import org.dolphinemu.dolphinemu.utils.InsetsHelper
 import java.io.File
 import java.util.Locale
-import kotlin.math.min
 
 /**
- * ARMSX2-style native XMB in-game side menu:
- * - Dimmed clickable backdrop over the paused game (tap outside to close)
- * - Rounded XMB content panel + vertical category rail (or horizontal rail on portrait)
- * - Peek mode ("Ver tela") to inspect the game behind the panel
- * - Full native functions, save/load slots, cheats, RetroAchievements, overlay controls,
- *   and every Dolphin setting rendered inline.
+ * Full-screen native XMB in-game menu matching the ARMSX2 XMB in-game design:
+ * dark translucent overlay over the paused game, top-left "DOLPHIN" + game title header,
+ * and full-width XMB vertical list with PSP selection line and native submenus for all
+ * Dolphin functions and settings.
  */
 class MenuFragment : Fragment() {
 
-    private enum class RailTab(val label: String, val iconAsset: String) {
-        SESSION("Sessão", Xmb.ICON_FASTFORWARD_INGAME),
-        STATES("Estados", Xmb.ICON_SAVESTATE_INGAME),
-        GRAPHICS("Gráficos", Xmb.ICON_GRAPHICS_INGAME),
-        CONTROLS("Controles", Xmb.ICON_CONTROLLER_INGAME),
-        SYSTEM("Sistema", Xmb.ICON_CONSOLE),
-        ACHIEVEMENTS("Conquistas", Xmb.ICON_ACHIEVEMENTS_INGAME),
-        SETTINGS("Ajustes", Xmb.ICON_SYSTEM)
-    }
-
     private sealed class Page(val title: String) {
-        data class TabRoot(val tab: RailTab) : Page(tab.label.uppercase(Locale.getDefault()))
+        data object Root : Page("DOLPHIN")
+        data object States : Page("SAVE / LOAD STATE")
         data class SaveSlots(val save: Boolean) : Page(if (save) "SALVAR ESTADO" else "CARREGAR ESTADO")
+        data object Graphics : Page("GRÁFICOS E APRIMORAMENTOS")
+        data object Achievements : Page("CONQUISTAS")
+        data object Controls : Page("CONTROLES")
         data object OverlayToggleButtons : Page("BOTÕES NA TELA")
         data object OverlayChooseController : Page("ESCOLHER CONTROLE")
+        data object System : Page("ÁUDIO E SISTEMA")
         data class SettingsMenu(
             val label: String,
             val menuTag: MenuTag,
@@ -105,20 +91,13 @@ class MenuFragment : Fragment() {
     }
 
     private var cutInset = 0
-    private var rootFrame: FrameLayout? = null
-    private var backdropView: View? = null
-    private var panelShell: LinearLayout? = null
-    private var peekPill: TextView? = null
-    private var categoryView: TextView? = null
-    private var titleView: TextView? = null
+    private var content: LinearLayout? = null
+    private var headerTitleView: TextView? = null
+    private var headerSubView: TextView? = null
     private var itemList: XmbItemList? = null
-    private val railTabViews = mutableMapOf<RailTab, FrameLayout>()
-
-    private var currentTab: RailTab = RailTab.SESSION
-    private var peeking = false
     private var items: List<XmbItem> = emptyList()
 
-    private val stack = mutableListOf<Page>(Page.TabRoot(RailTab.SESSION))
+    private val stack = mutableListOf<Page>(Page.Root)
     private val selectionStack = mutableListOf<Int>()
 
     private var activeSettings: Settings? = null
@@ -132,380 +111,111 @@ class MenuFragment : Fragment() {
         savedInstanceState: Bundle?
     ): View {
         val context = requireContext()
-        val dm = resources.displayMetrics
-        val landscape = dm.widthPixels > dm.heightPixels
 
-        val root = FrameLayout(context)
-        rootFrame = root
-
-        // 1. Dimmed clickable backdrop (tap outside to close, just like ARMSX2)
-        val backdrop = View(context).apply {
-            setBackgroundColor(0x9E000000.toInt())
-            isClickable = true
-            setOnClickListener {
-                XmbSound.back(context)
-                (activity as? EmulationActivity)?.closeInGameMenu()
-            }
-        }
-        backdropView = backdrop
-        root.addView(
-            backdrop,
-            FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.MATCH_PARENT
-            )
-        )
-
-        // 2. Side shell (content card + icon rail), matching ARMSX2's ~64% landscape / ~94% portrait width
-        val shellWidth = if (landscape) {
-            min((dm.widthPixels * 0.64f).toInt(), Xmb.dp(context, 860f))
-        } else {
-            (dm.widthPixels * 0.94f).toInt()
-        }
-
-        val shell = LinearLayout(context).apply {
-            orientation = if (landscape) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
+        // Full-screen dark translucent backdrop (like ARMSX2 XMB in-game)
+        val root = FrameLayout(context).apply {
+            setBackgroundColor(0xEB070C14.toInt())
             isClickable = true
             setOnClickListener { }
         }
-        panelShell = shell
 
-        // Main rounded XMB card
-        val cardRadius = Xmb.dp(context, 22f).toFloat()
-        val cardFrame = FrameLayout(context).apply {
-            background = GradientDrawable().apply {
-                cornerRadius = cardRadius
-                setColor(0xE80A182E.toInt())
-                setStroke(Xmb.dp(context, 1f), 0x55FFFFFF)
-            }
-            outlineProvider = object : android.view.ViewOutlineProvider() {
-                override fun getOutline(v: View, outline: android.graphics.Outline) {
-                    outline.setRoundRect(0, 0, v.width, v.height, cardRadius)
-                }
-            }
-            clipToOutline = true
-        }
-        cardFrame.addView(
-            XmbWaveBackground(context),
-            FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.MATCH_PARENT
-            )
-        )
-
-        val cardBody = LinearLayout(context).apply {
+        val body = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
         }
 
-        // Card header: Game title + subtitle/back + Peek & Resume pills
+        // Top-left header: "DOLPHIN" (or "‹ VOLTAR • SUBMENU") + game title
         val header = LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(
-                Xmb.dp(context, 16f),
-                Xmb.dp(context, 12f),
-                Xmb.dp(context, 12f),
-                Xmb.dp(context, 10f)
-            )
-        }
-        val titleCol = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
+            setPadding(
+                Xmb.dp(context, 24f),
+                Xmb.dp(context, 14f),
+                Xmb.dp(context, 24f),
+                Xmb.dp(context, 8f)
+            )
             setOnClickListener {
                 if (stack.size > 1) popPage()
             }
         }
-        val cat = TextView(context).apply {
-            text = "SESSÃO"
-            textSize = 9.5f
-            typeface = Xmb.regular(context)
-            letterSpacing = 0.18f
-            setTextColor(0xBBFFFFFF.toInt())
+        val hTitle = TextView(context).apply {
+            text = "DOLPHIN"
+            textSize = 18f
+            typeface = Xmb.bold(context)
+            setTextColor(Color.WHITE)
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
             Xmb.shadow(this)
         }
-        categoryView = cat
-        titleCol.addView(cat)
+        headerTitleView = hTitle
+        header.addView(hTitle)
 
-        val title = TextView(context).apply {
-            textSize = 14.5f
-            typeface = Xmb.bold(context)
-            setTextColor(Color.WHITE)
+        val hSub = TextView(context).apply {
+            textSize = 11.5f
+            typeface = Xmb.regular(context)
+            letterSpacing = 0.04f
+            setTextColor(0xAAFFFFFF.toInt())
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
             setPadding(0, Xmb.dp(context, 2f), 0, 0)
             Xmb.shadow(this)
         }
-        titleView = title
-        titleCol.addView(title)
-        header.addView(
-            titleCol,
-            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-        )
+        headerSubView = hSub
+        header.addView(hSub)
 
-        header.addView(makeHeaderPill("Ver tela", 0x33FFFFFF) { setPeeking(true) })
-        header.addView(
-            makeHeaderPill("Retomar", 0x4478D2FF) {
-                XmbSound.select(context)
-                (activity as? EmulationActivity)?.closeInGameMenu()
-            }.apply {
-                (layoutParams as? LinearLayout.LayoutParams)?.leftMargin = Xmb.dp(context, 6f)
-            }
-        )
-
-        cardBody.addView(
+        body.addView(
             header,
             LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
             )
         )
-        cardBody.addView(
-            View(context).apply { setBackgroundColor(0x33FFFFFF) },
-            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 1)
-        )
 
-        val list = XmbItemList(context, compact = true).apply {
+        val list = XmbItemList(context, compact = false).apply {
             onItemActivated = { index ->
                 this@MenuFragment.items.getOrNull(index)?.action?.invoke()
             }
         }
         itemList = list
-        cardBody.addView(
+        body.addView(
             list,
             LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f)
         )
-        cardFrame.addView(
-            cardBody,
-            FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.MATCH_PARENT
-            )
-        )
 
-        // Vertical (landscape) or horizontal (portrait) Rail matching ARMSX2 MenuRail
-        val railCard = buildRailView(landscape, cardRadius)
-
-        if (landscape) {
-            shell.addView(
-                cardFrame,
-                LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f)
-            )
-            shell.addView(
-                railCard,
-                LinearLayout.LayoutParams(Xmb.dp(context, 68f), ViewGroup.LayoutParams.MATCH_PARENT).apply {
-                    leftMargin = Xmb.dp(context, 8f)
-                }
-            )
-        } else {
-            shell.addView(
-                railCard,
-                LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Xmb.dp(context, 60f)).apply {
-                    bottomMargin = Xmb.dp(context, 8f)
-                }
-            )
-            shell.addView(
-                cardFrame,
-                LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f)
-            )
-        }
-
-        val shellLp = FrameLayout.LayoutParams(shellWidth, ViewGroup.LayoutParams.MATCH_PARENT).apply {
-            gravity = Gravity.START
-            val m = Xmb.dp(context, 10f)
-            setMargins(m, m, m, m)
-        }
-        root.addView(shell, shellLp)
-
-        // 3. Floating "Mostrar menu" pill when peeking (just like ARMSX2)
-        val pill = TextView(context).apply {
-            text = "☰  Mostrar menu"
-            textSize = 12f
-            typeface = Xmb.bold(context)
-            setTextColor(Color.WHITE)
-            setPadding(Xmb.dp(context, 14f), Xmb.dp(context, 9f), Xmb.dp(context, 14f), Xmb.dp(context, 9f))
-            background = GradientDrawable().apply {
-                cornerRadius = Xmb.dp(context, 16f).toFloat()
-                setColor(0xE00A182E.toInt())
-                setStroke(Xmb.dp(context, 1f), 0x8878D2FF.toInt())
-            }
-            visibility = View.GONE
-            setOnClickListener { setPeeking(false) }
-        }
-        peekPill = pill
         root.addView(
-            pill,
-            FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply {
-                gravity = Gravity.TOP or Gravity.START
-                val m = Xmb.dp(context, 14f)
-                setMargins(m, m, m, m)
-            }
-        )
-
-        return root
-    }
-
-    private fun makeHeaderPill(text: String, bgColor: Int, onClick: () -> Unit): TextView {
-        val context = requireContext()
-        val tv = TextView(context).apply {
-            this.text = text
-            textSize = 11f
-            typeface = Xmb.bold(context)
-            setTextColor(Color.WHITE)
-            setPadding(Xmb.dp(context, 10f), Xmb.dp(context, 5f), Xmb.dp(context, 10f), Xmb.dp(context, 5f))
-            background = GradientDrawable().apply {
-                cornerRadius = Xmb.dp(context, 14f).toFloat()
-                setColor(bgColor)
-                setStroke(Xmb.dp(context, 1f), 0x55FFFFFF)
-            }
-            setOnClickListener { onClick() }
-        }
-        tv.layoutParams = LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.WRAP_CONTENT,
-            ViewGroup.LayoutParams.WRAP_CONTENT
-        )
-        return tv
-    }
-
-    private fun buildRailView(landscape: Boolean, cornerRadius: Float): View {
-        val context = requireContext()
-        val railContainer = FrameLayout(context).apply {
-            background = GradientDrawable().apply {
-                this.cornerRadius = cornerRadius
-                setColor(0xDC081324.toInt())
-                setStroke(Xmb.dp(context, 1f), 0x44FFFFFF)
-            }
-        }
-        val strip = LinearLayout(context).apply {
-            orientation = if (landscape) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER
-            val pad = Xmb.dp(context, 6f)
-            setPadding(pad, pad, pad, pad)
-        }
-
-        railTabViews.clear()
-        val btnSize = Xmb.dp(context, if (landscape) 50f else 46f)
-        val iconSize = Xmb.dp(context, if (landscape) 28f else 24f)
-        for (tab in RailTab.entries) {
-            val btn = FrameLayout(context).apply {
-                contentDescription = tab.label
-                setOnClickListener { selectRailTab(tab) }
-            }
-            val iv = ImageView(context).apply {
-                XmbGlyphs.bitmap(context, tab.iconAsset)?.let { setImageBitmap(it) }
-                scaleType = ImageView.ScaleType.FIT_CENTER
-            }
-            btn.addView(
-                iv,
-                FrameLayout.LayoutParams(iconSize, iconSize).apply { gravity = Gravity.CENTER }
-            )
-            val lp = LinearLayout.LayoutParams(btnSize, btnSize).apply {
-                val gap = Xmb.dp(context, 4f)
-                if (landscape) setMargins(0, gap, 0, gap) else setMargins(gap, 0, gap, 0)
-            }
-            strip.addView(btn, lp)
-            railTabViews[tab] = btn
-        }
-
-        val scroller = if (landscape) {
-            ScrollView(context).apply {
-                isVerticalScrollBarEnabled = false
-                isFillViewport = true
-                addView(strip, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-            }
-        } else {
-            android.widget.HorizontalScrollView(context).apply {
-                isHorizontalScrollBarEnabled = false
-                isFillViewport = true
-                addView(strip, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT))
-            }
-        }
-        railContainer.addView(
-            scroller,
+            body,
             FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT
             )
         )
-        updateRailHighlight()
-        return railContainer
-    }
-
-    private fun updateRailHighlight() {
-        val context = requireContext()
-        val r = Xmb.dp(context, 15f).toFloat()
-        for ((tab, btn) in railTabViews) {
-            val active = tab == currentTab
-            btn.background = GradientDrawable().apply {
-                cornerRadius = r
-                setColor(if (active) 0x5578D2FF else 0x22FFFFFF)
-                setStroke(
-                    Xmb.dp(context, if (active) 1.5f else 1f),
-                    if (active) 0xFF78D2FF.toInt() else 0x33FFFFFF
-                )
-            }
-            btn.alpha = if (active) 1f else 0.72f
-        }
-    }
-
-    private fun selectRailTab(tab: RailTab) {
-        if (peeking) setPeeking(false)
-        if (currentTab == tab && stack.size == 1) return
-        currentTab = tab
-        activeSettings?.close()
-        activeSettings = null
-        activeSettingsView = null
-        stack.clear()
-        selectionStack.clear()
-        stack.add(Page.TabRoot(tab))
-        updateRailHighlight()
-        XmbSound.scroll(requireContext())
-        renderCurrentPage(selection = 0)
-    }
-
-    private fun setPeeking(peek: Boolean) {
-        peeking = peek
-        backdropView?.visibility = if (peek) View.GONE else View.VISIBLE
-        panelShell?.visibility = if (peek) View.GONE else View.VISIBLE
-        peekPill?.visibility = if (peek) View.VISIBLE else View.GONE
-        XmbSound.select(requireContext())
+        content = body
+        return root
     }
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
         val title = requireArguments().getString(KEY_TITLE, null)
         if (title != null) {
-            titleView?.text = title
+            headerSubView?.text = title
         }
         applyInsets(view)
         renderCurrentPage(selection = 0)
     }
 
     private fun applyInsets(root: View) {
-        val shell = panelShell ?: return
-        val dm = resources.displayMetrics
-        val landscape = dm.widthPixels > dm.heightPixels
+        val body = content ?: return
         ViewCompat.setOnApplyWindowInsetsListener(root) { _, windowInsets ->
             val cutInsets = windowInsets.getInsets(WindowInsetsCompat.Type.displayCutout())
             cutInset = cutInsets.left
-            val lp = shell.layoutParams as FrameLayout.LayoutParams
-            val m = Xmb.dp(requireContext(), 10f)
+            val left = cutInsets.left
+            val right = cutInsets.right
+            NativeLibrary.SetObscuredPixelsLeft(cutInsets.left)
+
             val bottom = if (InsetsHelper.getBottomPaddingRequired(requireActivity()) > 0) {
                 cutInsets.bottom + InsetsHelper.getNavigationBarHeight(requireContext())
             } else {
-                cutInsets.bottom + m
+                cutInsets.bottom + Xmb.dp(requireContext(), 8f)
             }
-            lp.setMargins(cutInsets.left + m, cutInsets.top + m, m, bottom)
-            shell.layoutParams = lp
-            val shellW = if (landscape) {
-                min((dm.widthPixels * 0.64f).toInt(), Xmb.dp(requireContext(), 860f))
-            } else {
-                cutInsets.left
-            }
-            NativeLibrary.SetObscuredPixelsLeft(shellW)
+            body.setPadding(left, cutInsets.top, right, bottom)
             windowInsets
         }
     }
@@ -521,22 +231,14 @@ class MenuFragment : Fragment() {
         activeSettings?.close()
         activeSettings = null
         activeSettingsView = null
-        railTabViews.clear()
         itemList = null
-        categoryView = null
-        titleView = null
-        panelShell = null
-        backdropView = null
-        peekPill = null
-        rootFrame = null
+        headerTitleView = null
+        headerSubView = null
+        content = null
         items = emptyList()
     }
 
     fun onBackPressed(): Boolean {
-        if (peeking) {
-            setPeeking(false)
-            return true
-        }
         if (stack.size > 1) {
             popPage()
             return true
@@ -574,21 +276,18 @@ class MenuFragment : Fragment() {
     }
 
     private fun renderCurrentPage(selection: Int) {
-        val page = stack.lastOrNull() ?: Page.TabRoot(currentTab)
-        categoryView?.text = if (stack.size > 1) "‹ VOLTAR • ${page.title}" else page.title
+        val page = stack.lastOrNull() ?: Page.Root
+        headerTitleView?.text = if (stack.size > 1) "‹  ${page.title}" else "DOLPHIN"
         when (page) {
-            is Page.TabRoot -> when (page.tab) {
-                RailTab.SESSION -> renderSessionTab(selection)
-                RailTab.STATES -> renderStatesTab(selection)
-                RailTab.GRAPHICS -> renderGraphicsTab(selection)
-                RailTab.CONTROLS -> renderControlsTab(selection)
-                RailTab.SYSTEM -> renderSystemTab(selection)
-                RailTab.ACHIEVEMENTS -> renderAchievementsTab(selection)
-                RailTab.SETTINGS -> renderSettingsTab(selection)
-            }
+            Page.Root -> renderRoot(selection)
+            Page.States -> renderStatesPage(selection)
             is Page.SaveSlots -> renderSaveSlots(page.save, selection)
+            Page.Graphics -> renderGraphicsPage(selection)
+            Page.Achievements -> renderAchievementsPage(selection)
+            Page.Controls -> renderControlsPage(selection)
             Page.OverlayToggleButtons -> renderOverlayToggleButtons(selection)
             Page.OverlayChooseController -> renderOverlayChooseController(selection)
+            Page.System -> renderSystemPage(selection)
             is Page.SettingsMenu -> renderSettingsMenu(page, selection)
         }
     }
@@ -597,7 +296,7 @@ class MenuFragment : Fragment() {
         out.add(
             XmbItem(
                 title = "‹ Voltar",
-                subtitle = "Retornar ao nível anterior",
+                subtitle = "Retornar ao menu anterior",
                 badge = "‹",
                 iconAsset = null
             ) {
@@ -619,44 +318,298 @@ class MenuFragment : Fragment() {
         return Triple(gameId, tdbId, revision)
     }
 
-    private fun renderSessionTab(selection: Int) {
+    private fun renderRoot(selection: Int) {
         val list = itemList ?: return
         val activity = requireActivity() as EmulationActivity
         val wii = requireArguments().getBoolean(KEY_WII, true)
         val paused = EmulationActivity.hasUserPausedEmulation
         val savestatesEnabled = BooleanSetting.MAIN_ENABLE_SAVESTATES.boolean
         val hardcore = AchievementModel.isHardcoreModeActive()
+        val hasTouchscreen = activity.packageManager.hasSystemFeature(PackageManager.FEATURE_TOUCHSCREEN)
+        val (gameId, gameTdbId, revision) = resolveGameMeta()
+
         val out = mutableListOf<XmbItem>()
 
-        fun add(title: String, subtitle: String, icon: String, action: () -> Unit) {
-            out.add(XmbItem(title = title, subtitle = subtitle, badge = "•", iconAsset = icon) {
+        // 1. Retomar (igual ao "Retomar / Continuar o jogo" do ARMSX2)
+        out.add(
+            XmbItem(
+                title = "Retomar",
+                subtitle = "Continuar o jogo",
+                badge = "▶",
+                badgeColor = 0xFF2ED5B6.toInt(),
+                iconAsset = null
+            ) {
                 XmbSound.select(requireContext())
-                action()
-            })
-        }
-
-        if (paused) {
-            add("Continuar emulação", "Retomar o jogo agora", Xmb.ICON_FASTFORWARD_INGAME) {
-                activity.handleMenuAction(EmulationActivity.MENU_ACTION_UNPAUSE_EMULATION)
+                if (paused) {
+                    activity.handleMenuAction(EmulationActivity.MENU_ACTION_UNPAUSE_EMULATION)
+                }
                 activity.closeInGameMenu()
             }
-        } else {
-            add("Pausar emulação", "Pausar a execução do jogo", Xmb.ICON_FASTFORWARD_INGAME) {
-                activity.handleMenuAction(EmulationActivity.MENU_ACTION_PAUSE_EMULATION)
-                renderSessionTab(list.selectedIndex)
+        )
+
+        // 2. Save / Load State
+        if (savestatesEnabled) {
+            out.add(
+                XmbItem(
+                    title = "Save / Load State",
+                    subtitle = if (hardcore) "Modo Hardcore: somente salvar" else "Salvar ou carregar estado rápido e slots",
+                    badge = "•",
+                    iconAsset = Xmb.ICON_SAVESTATE_INGAME
+                ) {
+                    pushPage(Page.States)
+                }
+            )
+        }
+
+        // 3. Pausar / Continuar Emulação
+        out.add(
+            XmbItem(
+                title = if (paused) "Despausar Emulação" else "Pausar Emulação",
+                subtitle = if (paused) "Emulação pausada" else "Emulação ativa",
+                badge = if (paused) "ON" else "OFF",
+                badgeColor = if (paused) Xmb.ACCENT else Xmb.TEXT_DIM,
+                iconAsset = Xmb.ICON_FASTFORWARD_INGAME
+            ) {
+                XmbSound.select(requireContext())
+                if (paused) {
+                    activity.handleMenuAction(EmulationActivity.MENU_ACTION_UNPAUSE_EMULATION)
+                } else {
+                    activity.handleMenuAction(EmulationActivity.MENU_ACTION_PAUSE_EMULATION)
+                }
+                renderRoot(list.selectedIndex)
+            }
+        )
+
+        // 4. Gráficos e Aprimoramentos
+        out.add(
+            XmbItem(
+                title = "Gráficos e Aprimoramentos",
+                subtitle = "Backend, resolução interna, AA e hacks",
+                badge = "•",
+                iconAsset = Xmb.ICON_GRAPHICS_INGAME
+            ) {
+                pushPage(Page.Graphics)
+            }
+        )
+
+        // 5. Configurações do Jogo
+        if (!gameId.isNullOrBlank()) {
+            out.add(
+                XmbItem(
+                    title = "Configurações do Jogo",
+                    subtitle = "Sobrescrever ajustes apenas para este jogo ($gameId)",
+                    badge = "•",
+                    iconAsset = Xmb.ICON_UI
+                ) {
+                    pushPage(Page.SettingsMenu("Jogo ($gameId)", MenuTag.SETTINGS, null, gameId, revision))
+                }
+            )
+        }
+
+        // 6. Conquistas
+        out.add(
+            XmbItem(
+                title = "Conquistas",
+                subtitle = if (hardcore) "RetroAchievements • Hardcore ativo" else "RetroAchievements",
+                badge = "•",
+                iconAsset = Xmb.ICON_ACHIEVEMENTS_INGAME
+            ) {
+                pushPage(Page.Achievements)
+            }
+        )
+
+        // 7. Cheats
+        if (!gameId.isNullOrBlank()) {
+            out.add(
+                XmbItem(
+                    title = "Cheats",
+                    subtitle = "Patches, Action Replay e códigos Gecko",
+                    badge = "•",
+                    iconAsset = Xmb.ICON_CHEATS_INGAME
+                ) {
+                    XmbSound.select(requireContext())
+                    XmbCheats.show(activity, gameId, gameTdbId, revision)
+                }
+            )
+        }
+
+        // 8. Controles
+        out.add(
+            XmbItem(
+                title = "Controles",
+                subtitle = if (hasTouchscreen) "Controles na tela, GameCube e Wii" else "Portas GameCube, Wii e atalhos",
+                badge = "•",
+                iconAsset = Xmb.ICON_CONTROLLER_INGAME
+            ) {
+                pushPage(Page.Controls)
+            }
+        )
+
+        // 9. Áudio e Sistema
+        out.add(
+            XmbItem(
+                title = "Áudio e Sistema",
+                subtitle = "DSP, CPU, GameCube, Wii e avançado",
+                badge = "•",
+                iconAsset = Xmb.ICON_CONSOLE
+            ) {
+                pushPage(Page.System)
+            }
+        )
+
+        // 10. Captura de Tela
+        out.add(
+            XmbItem(
+                title = "Captura de Tela",
+                subtitle = "Salvar uma imagem da tela atual",
+                badge = "•",
+                iconAsset = Xmb.ICON_UI
+            ) {
+                XmbSound.select(requireContext())
+                activity.handleMenuAction(EmulationActivity.MENU_ACTION_TAKE_SCREENSHOT)
+                XmbToast.show(activity, "Captura de tela salva", Xmb.ICON_UI)
+            }
+        )
+
+        // 11. Opções Wii / Disco / Acessórios
+        if (wii) {
+            out.add(
+                XmbItem(
+                    title = "Atualizar Wiimotes",
+                    subtitle = "Procurar controles Wii conectados",
+                    badge = "•",
+                    iconAsset = Xmb.ICON_CONTROLLERS
+                ) {
+                    XmbSound.select(requireContext())
+                    activity.handleMenuAction(EmulationActivity.MENU_ACTION_REFRESH_WIIMOTES)
+                    XmbToast.show(activity, "Wiimotes atualizados", Xmb.ICON_CONTROLLERS)
+                }
+            )
+            out.add(
+                XmbItem(
+                    title = "Trocar Disco",
+                    subtitle = "Selecionar outro disco do jogo",
+                    badge = "•",
+                    iconAsset = Xmb.ICON_DISC_INGAME
+                ) {
+                    XmbSound.select(requireContext())
+                    activity.handleMenuAction(EmulationActivity.MENU_ACTION_CHANGE_DISC)
+                }
+            )
+            if (BooleanSetting.MAIN_EMULATE_SKYLANDER_PORTAL.boolean) {
+                out.add(
+                    XmbItem(
+                        title = "Portal Skylanders",
+                        subtitle = "Gerenciar figuras no portal",
+                        badge = "•",
+                        iconAsset = Xmb.ICON_CONSOLE
+                    ) {
+                        XmbSound.select(requireContext())
+                        activity.handleMenuAction(EmulationActivity.MENU_ACTION_SKYLANDERS)
+                    }
+                )
+            }
+            if (BooleanSetting.MAIN_EMULATE_INFINITY_BASE.boolean) {
+                out.add(
+                    XmbItem(
+                        title = "Infinity Base",
+                        subtitle = "Gerenciar figuras na base",
+                        badge = "•",
+                        iconAsset = Xmb.ICON_CONSOLE
+                    ) {
+                        XmbSound.select(requireContext())
+                        activity.handleMenuAction(EmulationActivity.MENU_ACTION_INFINITY_BASE)
+                    }
+                )
             }
         }
 
-        if (savestatesEnabled) {
-            add("Salvar rápido", "Salvar no slot rápido (Q)", Xmb.ICON_SAVESTATE_INGAME) {
+        // 12. Todas as Configurações
+        out.add(
+            XmbItem(
+                title = "Todas as Configurações",
+                subtitle = "Menu completo global do Dolphin",
+                badge = "•",
+                iconAsset = Xmb.ICON_SYSTEM
+            ) {
+                pushPage(Page.SettingsMenu("Todas as Configurações", MenuTag.SETTINGS, null, null, 0))
+            }
+        )
+
+        // 13. Reiniciar
+        out.add(
+            XmbItem(
+                title = "Reiniciar",
+                subtitle = "Reiniciar a emulação atual",
+                badge = "•",
+                iconAsset = Xmb.ICON_RESET_INGAME
+            ) {
+                XmbSound.select(requireContext())
+                XmbDialog.show(
+                    activity = activity,
+                    title = "Reiniciar jogo",
+                    iconAsset = Xmb.ICON_RESET_INGAME,
+                    message = "Deseja reiniciar a emulação atual?",
+                    primaryLabel = "Reiniciar",
+                    onPrimary = { activity.handleMenuAction(EmulationActivity.MENU_ACTION_RESET) },
+                    secondaryLabel = "Cancelar"
+                )
+            }
+        )
+
+        // 14. Sair do Jogo
+        out.add(
+            XmbItem(
+                title = "Sair do Jogo",
+                subtitle = "Encerrar emulação e voltar para a biblioteca",
+                badge = "•",
+                iconAsset = Xmb.ICON_EXIT_INGAME
+            ) {
+                XmbSound.select(requireContext())
+                XmbDialog.show(
+                    activity = activity,
+                    title = "Sair do jogo",
+                    iconAsset = Xmb.ICON_EXIT_INGAME,
+                    message = "Deseja encerrar a emulação e voltar para a biblioteca?",
+                    primaryLabel = "Sair",
+                    onPrimary = { activity.handleMenuAction(EmulationActivity.MENU_ACTION_EXIT) },
+                    secondaryLabel = "Cancelar"
+                )
+            }
+        )
+
+        this.items = out
+        list.setItems(out, selection)
+    }
+
+    private fun renderStatesPage(selection: Int) {
+        val list = itemList ?: return
+        val activity = requireActivity() as EmulationActivity
+        val hardcore = AchievementModel.isHardcoreModeActive()
+        val out = mutableListOf<XmbItem>()
+        buildBackRow(out)
+
+        out.add(
+            XmbItem(
+                title = "Salvar Rápido",
+                subtitle = "Salvar imediatamente no Slot Rápido",
+                badge = "Q",
+                iconAsset = Xmb.ICON_SAVESTATE_INGAME
+            ) {
+                XmbSound.select(requireContext())
                 activity.handleMenuAction(EmulationActivity.MENU_ACTION_QUICK_SAVE)
                 XmbToast.show(activity, "Estado rápido salvo", Xmb.ICON_SAVESTATE_INGAME)
             }
-            add(
-                "Carregar rápido",
-                if (hardcore) "Bloqueado pelo Modo Hardcore" else "Carregar o último estado rápido",
-                Xmb.ICON_SAVESTATE_INGAME
+        )
+
+        out.add(
+            XmbItem(
+                title = "Carregar Rápido",
+                subtitle = if (hardcore) "Bloqueado pelo Modo Hardcore" else "Carregar o último estado rápido",
+                badge = "Q",
+                iconAsset = Xmb.ICON_SAVESTATE_INGAME
             ) {
+                XmbSound.select(requireContext())
                 if (hardcore) {
                     XmbToast.show(activity, "Bloqueado pelo Modo Hardcore", Xmb.ICON_ACHIEVEMENTS_INGAME)
                 } else {
@@ -664,129 +617,33 @@ class MenuFragment : Fragment() {
                     activity.closeInGameMenu()
                 }
             }
-        }
-
-        add("Captura de tela", "Salvar uma imagem da tela", Xmb.ICON_UI) {
-            activity.handleMenuAction(EmulationActivity.MENU_ACTION_TAKE_SCREENSHOT)
-            XmbToast.show(activity, "Captura de tela salva", Xmb.ICON_UI)
-        }
-
-        if (wii) {
-            add("Atualizar Wiimotes", "Procurar controles Wii", Xmb.ICON_CONTROLLERS) {
-                activity.handleMenuAction(EmulationActivity.MENU_ACTION_REFRESH_WIIMOTES)
-                XmbToast.show(activity, "Wiimotes atualizados", Xmb.ICON_CONTROLLERS)
-            }
-            add("Trocar disco", "Selecionar outro disco do jogo", Xmb.ICON_DISC_INGAME) {
-                activity.handleMenuAction(EmulationActivity.MENU_ACTION_CHANGE_DISC)
-            }
-            if (BooleanSetting.MAIN_EMULATE_SKYLANDER_PORTAL.boolean) {
-                add("Portal Skylanders", "Emular o portal", Xmb.ICON_CONSOLE) {
-                    activity.handleMenuAction(EmulationActivity.MENU_ACTION_SKYLANDERS)
-                }
-            }
-            if (BooleanSetting.MAIN_EMULATE_INFINITY_BASE.boolean) {
-                add("Infinity Base", "Emular a base", Xmb.ICON_CONSOLE) {
-                    activity.handleMenuAction(EmulationActivity.MENU_ACTION_INFINITY_BASE)
-                }
-            }
-        }
-
-        add("Reiniciar jogo", "Reiniciar a emulação atual", Xmb.ICON_RESET_INGAME) {
-            XmbDialog.show(
-                activity = activity,
-                title = "Reiniciar jogo",
-                iconAsset = Xmb.ICON_RESET_INGAME,
-                message = "Deseja reiniciar a emulação atual?",
-                primaryLabel = "Reiniciar",
-                onPrimary = { activity.handleMenuAction(EmulationActivity.MENU_ACTION_RESET) },
-                secondaryLabel = "Cancelar"
-            )
-        }
-
-        add("Sair do jogo", "Encerrar e voltar para a biblioteca", Xmb.ICON_EXIT_INGAME) {
-            XmbDialog.show(
-                activity = activity,
-                title = "Sair do jogo",
-                iconAsset = Xmb.ICON_EXIT_INGAME,
-                message = "Deseja encerrar a emulação e voltar para a biblioteca?",
-                primaryLabel = "Sair",
-                onPrimary = { activity.handleMenuAction(EmulationActivity.MENU_ACTION_EXIT) },
-                secondaryLabel = "Cancelar"
-            )
-        }
-
-        this.items = out
-        list.setItems(out, selection)
-    }
-
-    private fun renderStatesTab(selection: Int) {
-        val list = itemList ?: return
-        val savestatesEnabled = BooleanSetting.MAIN_ENABLE_SAVESTATES.boolean
-        val hardcore = AchievementModel.isHardcoreModeActive()
-        val out = mutableListOf<XmbItem>()
-
-        if (!savestatesEnabled) {
-            out.add(
-                XmbItem(
-                    title = "Save States desativados",
-                    subtitle = "Ative em Sistema / Geral para usar slots",
-                    badge = "OFF",
-                    badgeColor = Xmb.TEXT_DIM,
-                    iconAsset = Xmb.ICON_SAVESTATE_INGAME
-                ) {
-                    selectRailTab(RailTab.SYSTEM)
-                }
-            )
-            this.items = out
-            list.setItems(out, 0)
-            return
-        }
+        )
 
         out.add(
             XmbItem(
-                title = "Salvar estado (Slots)",
-                subtitle = "Escolher slot 1–6 ou Slot Rápido",
+                title = "Salvar Estado (Slots)",
+                subtitle = "Escolher Slot 1–6 ou Slot Rápido",
                 badge = "›",
                 iconAsset = Xmb.ICON_SAVESTATE_INGAME
             ) {
                 pushPage(Page.SaveSlots(save = true))
             }
         )
+
         out.add(
             XmbItem(
-                title = "Carregar estado (Slots)",
-                subtitle = if (hardcore) "Bloqueado pelo Modo Hardcore" else "Escolher slot 1–6 ou Slot Rápido",
+                title = "Carregar Estado (Slots)",
+                subtitle = if (hardcore) "Bloqueado pelo Modo Hardcore" else "Escolher Slot 1–6 ou Slot Rápido",
                 badge = "›",
                 iconAsset = Xmb.ICON_SAVESTATE_INGAME
             ) {
                 if (hardcore) {
-                    XmbToast.show(requireActivity(), "Bloqueado pelo Modo Hardcore", Xmb.ICON_ACHIEVEMENTS_INGAME)
+                    XmbToast.show(activity, "Bloqueado pelo Modo Hardcore", Xmb.ICON_ACHIEVEMENTS_INGAME)
                 } else {
                     pushPage(Page.SaveSlots(save = false))
                 }
             }
         )
-
-        val slots = listOf(9 to "Slot Rápido") + (0..5).map { it to "Slot ${it + 1}" }
-        for ((slot, label) in slots) {
-            val creationTime = NativeLibrary.GetUnixTimeOfStateSlot(slot)
-            val occupied = creationTime != 0L
-            val sub = if (occupied) {
-                DateUtils.getRelativeTimeSpanString(creationTime).toString()
-            } else {
-                "Slot vazio"
-            }
-            out.add(
-                XmbItem(
-                    title = "Salvar $label",
-                    subtitle = sub,
-                    badge = if (slot == 9) "Q" else "${slot + 1}",
-                    iconAsset = Xmb.ICON_SAVESTATE_INGAME
-                ) {
-                    handleSlotAction(save = true, slot = slot, label = label, occupied = occupied, sub = sub)
-                }
-            )
-        }
 
         this.items = out
         list.setItems(out, selection)
@@ -794,6 +651,7 @@ class MenuFragment : Fragment() {
 
     private fun renderSaveSlots(save: Boolean, selection: Int) {
         val list = itemList ?: return
+        val activity = requireActivity() as EmulationActivity
         val out = mutableListOf<XmbItem>()
         buildBackRow(out)
 
@@ -813,7 +671,37 @@ class MenuFragment : Fragment() {
                     badge = if (slot == 9) "Q" else "${slot + 1}",
                     iconAsset = Xmb.ICON_SAVESTATE_INGAME
                 ) {
-                    handleSlotAction(save = save, slot = slot, label = label, occupied = occupied, sub = sub)
+                    XmbSound.select(requireContext())
+                    if (save) {
+                        val performSave = {
+                            NativeLibrary.SaveState(slot)
+                            XmbToast.show(activity, "$label salvo", Xmb.ICON_SAVESTATE_INGAME)
+                            list.postDelayed({
+                                if (isAdded) renderSaveSlots(true, list.selectedIndex)
+                            }, 250L)
+                            Unit
+                        }
+                        if (occupied) {
+                            XmbDialog.show(
+                                activity = activity,
+                                title = "Sobrescrever $label?",
+                                iconAsset = Xmb.ICON_SAVESTATE_INGAME,
+                                message = "Salvo em: $sub",
+                                primaryLabel = "Sobrescrever",
+                                onPrimary = { performSave() },
+                                secondaryLabel = "Cancelar"
+                            )
+                        } else {
+                            performSave()
+                        }
+                    } else {
+                        if (!occupied) {
+                            XmbToast.show(activity, "$label está vazio", Xmb.ICON_SAVESTATE_INGAME)
+                        } else {
+                            NativeLibrary.LoadState(slot)
+                            activity.closeInGameMenu()
+                        }
+                    }
                 }
             )
         }
@@ -822,46 +710,12 @@ class MenuFragment : Fragment() {
         list.setItems(out, selection)
     }
 
-    private fun handleSlotAction(save: Boolean, slot: Int, label: String, occupied: Boolean, sub: String) {
-        val list = itemList ?: return
-        val activity = requireActivity() as EmulationActivity
-        XmbSound.select(requireContext())
-        if (save) {
-            val performSave = {
-                NativeLibrary.SaveState(slot)
-                XmbToast.show(activity, "$label salvo", Xmb.ICON_SAVESTATE_INGAME)
-                list.postDelayed({
-                    if (isAdded) renderCurrentPage(list.selectedIndex)
-                }, 250L)
-                Unit
-            }
-            if (occupied) {
-                XmbDialog.show(
-                    activity = activity,
-                    title = "Sobrescrever $label?",
-                    iconAsset = Xmb.ICON_SAVESTATE_INGAME,
-                    message = "Salvo em: $sub",
-                    primaryLabel = "Sobrescrever",
-                    onPrimary = { performSave() },
-                    secondaryLabel = "Cancelar"
-                )
-            } else {
-                performSave()
-            }
-        } else {
-            if (!occupied) {
-                XmbToast.show(activity, "$label está vazio", Xmb.ICON_SAVESTATE_INGAME)
-            } else {
-                NativeLibrary.LoadState(slot)
-                activity.closeInGameMenu()
-            }
-        }
-    }
-
-    private fun renderGraphicsTab(selection: Int) {
+    private fun renderGraphicsPage(selection: Int) {
         val list = itemList ?: return
         val (gameId, _, revision) = resolveGameMeta()
         val out = mutableListOf<XmbItem>()
+        buildBackRow(out)
+
         fun addTag(title: String, subtitle: String, tag: MenuTag) {
             out.add(XmbItem(title = title, subtitle = subtitle, badge = "›", iconAsset = Xmb.ICON_GRAPHICS_INGAME) {
                 pushPage(Page.SettingsMenu(title, tag, null, gameId, revision))
@@ -872,296 +726,19 @@ class MenuFragment : Fragment() {
         addTag("Hacks de Vídeo", "Otimizações de EFB, XFB e cache de textura", MenuTag.HACKS)
         addTag("Estatísticas", "Exibir FPS, VPS e contadores", MenuTag.STATISTICS)
         addTag("Avançado (Vídeo)", "Wireframe, texturas customizadas e dumps", MenuTag.ADVANCED_GRAPHICS)
-        this.items = out
-        list.setItems(out, selection)
-    }
-
-    private fun renderControlsTab(selection: Int) {
-        val list = itemList ?: return
-        val activity = requireActivity() as EmulationActivity
-        val settings = activity.getEmulationSettings()
-        val wii = requireArguments().getBoolean(KEY_WII, true)
-        val hasTouchscreen = activity.packageManager.hasSystemFeature(PackageManager.FEATURE_TOUCHSCREEN)
-        val (gameId, _, revision) = resolveGameMeta()
-        val out = mutableListOf<XmbItem>()
-
-        if (hasTouchscreen) {
-            val showOverlay = BooleanSetting.MAIN_SHOW_INPUT_OVERLAY.boolean
-            out.add(
-                XmbItem(
-                    title = "Mostrar controles na tela",
-                    subtitle = if (showOverlay) "Overlay visível" else "Overlay oculto",
-                    badge = if (showOverlay) "ON" else "OFF",
-                    badgeColor = if (showOverlay) Xmb.ACCENT else Xmb.TEXT_DIM
-                ) {
-                    BooleanSetting.MAIN_SHOW_INPUT_OVERLAY.setBoolean(settings, !showOverlay)
-                    settings.saveSettings()
-                    activity.getEmulationFragment()?.refreshInputOverlay()
-                    XmbSound.select(requireContext())
-                    renderControlsTab(list.selectedIndex)
-                }
-            )
-
-            out.add(
-                XmbItem(
-                    title = "Alternar botões na tela",
-                    subtitle = "Ativar ou ocultar botões individuais",
-                    badge = "›",
-                    iconAsset = Xmb.ICON_CONTROLLER_INGAME
-                ) {
-                    pushPage(Page.OverlayToggleButtons)
-                }
-            )
-
-            out.add(
-                XmbItem(
-                    title = "Editar posição dos controles",
-                    subtitle = "Arrastar botões na tela",
-                    badge = "•",
-                    iconAsset = Xmb.ICON_CONTROLLER_INGAME
-                ) {
-                    XmbSound.select(requireContext())
-                    activity.closeInGameMenu()
-                    activity.handleMenuAction(EmulationActivity.MENU_ACTION_EDIT_CONTROLS_PLACEMENT)
-                }
-            )
-
-            val scalePct = IntSetting.MAIN_CONTROL_SCALE.int + 50
-            out.add(
-                XmbItem(
-                    title = "Escala dos controles",
-                    subtitle = "$scalePct%",
-                    badge = "$scalePct",
-                    iconAsset = Xmb.ICON_UI
-                ) {
-                    XmbSound.select(requireContext())
-                    showOverlaySeekDialog(
-                        title = "Escala dos controles",
-                        min = 0,
-                        max = 150,
-                        current = IntSetting.MAIN_CONTROL_SCALE.int,
-                        format = { "${it + 50}%" },
-                        onApply = { v ->
-                            IntSetting.MAIN_CONTROL_SCALE.setInt(settings, v)
-                            settings.saveSettings()
-                            activity.refreshInputOverlayRateLimited()
-                            renderControlsTab(list.selectedIndex)
-                        }
-                    )
-                }
-            )
-
-            val opacityPct = IntSetting.MAIN_CONTROL_OPACITY.int
-            out.add(
-                XmbItem(
-                    title = "Opacidade dos controles",
-                    subtitle = "$opacityPct%",
-                    badge = "$opacityPct",
-                    iconAsset = Xmb.ICON_UI
-                ) {
-                    XmbSound.select(requireContext())
-                    showOverlaySeekDialog(
-                        title = "Opacidade dos controles",
-                        min = 0,
-                        max = 100,
-                        current = opacityPct,
-                        format = { "$it%" },
-                        onApply = { v ->
-                            IntSetting.MAIN_CONTROL_OPACITY.setInt(settings, v)
-                            settings.saveSettings()
-                            activity.refreshInputOverlayRateLimited()
-                            renderControlsTab(list.selectedIndex)
-                        }
-                    )
-                }
-            )
-
-            out.add(
-                XmbItem(
-                    title = "Escolher controle do overlay",
-                    subtitle = "Selecionar tipo/porta na tela",
-                    badge = "›",
-                    iconAsset = Xmb.ICON_CONTROLLERS
-                ) {
-                    pushPage(Page.OverlayChooseController)
-                }
-            )
-
-            out.add(
-                XmbItem(
-                    title = "Botões com trava (Latching)",
-                    subtitle = "Manter botões pressionados",
-                    badge = "•",
-                    iconAsset = Xmb.ICON_CONTROLLER_INGAME
-                ) {
-                    XmbSound.select(requireContext())
-                    activity.handleMenuAction(EmulationActivity.MENU_ACTION_LATCHING_CONTROLS)
-                }
-            )
-
-            val relCenter = BooleanSetting.MAIN_JOYSTICK_REL_CENTER.boolean
-            out.add(
-                XmbItem(
-                    title = "Joystick relativo ao centro",
-                    subtitle = if (relCenter) "Centraliza onde tocar" else "Centro fixo",
-                    badge = if (relCenter) "ON" else "OFF",
-                    badgeColor = if (relCenter) Xmb.ACCENT else Xmb.TEXT_DIM
-                ) {
-                    BooleanSetting.MAIN_JOYSTICK_REL_CENTER.setBoolean(settings, !relCenter)
-                    settings.saveSettings()
-                    XmbSound.select(requireContext())
-                    renderControlsTab(list.selectedIndex)
-                }
-            )
-
-            if (wii) {
-                val irEntries = resources.getStringArray(R.array.irModeEntries)
-                val irCur = IntSetting.MAIN_IR_MODE.int
-                out.add(
-                    XmbItem(
-                        title = "Modo IR (Ponteiro)",
-                        subtitle = irEntries.getOrNull(irCur) ?: "Modo $irCur",
-                        badge = "•",
-                        iconAsset = Xmb.ICON_CONTROLLERS
-                    ) {
-                        XmbSound.select(requireContext())
-                        XmbDialog.showItems(
-                            activity = activity,
-                            title = "Modo IR",
-                            iconAsset = Xmb.ICON_CONTROLLERS,
-                            items = irEntries,
-                            selectedIndex = irCur.coerceIn(0, irEntries.lastIndex.coerceAtLeast(0)),
-                            cancelLabel = "Cancelar"
-                        ) { idx ->
-                            IntSetting.MAIN_IR_MODE.setInt(settings, idx)
-                            settings.saveSettings()
-                            activity.getEmulationFragment()?.refreshOverlayPointer()
-                            renderControlsTab(list.selectedIndex)
-                        }
-                    }
-                )
-
-                val buttonArrayId = if (InputOverlay.configuredControllerType == InputOverlay.OVERLAY_WIIMOTE_CLASSIC) {
-                    R.array.doubleTapWithClassic
-                } else {
-                    R.array.doubleTap
-                }
-                val dtEntries = resources.getStringArray(buttonArrayId)
-                val dtVal = IntSetting.MAIN_DOUBLE_TAP_BUTTON.int
-                val dtIdx = InputOverlayPointer.DOUBLE_TAP_OPTIONS.indexOf(dtVal).coerceAtLeast(0)
-                out.add(
-                    XmbItem(
-                        title = "Botão de toque duplo",
-                        subtitle = dtEntries.getOrNull(dtIdx) ?: "",
-                        badge = "•",
-                        iconAsset = Xmb.ICON_CONTROLLER_INGAME
-                    ) {
-                        XmbSound.select(requireContext())
-                        XmbDialog.showItems(
-                            activity = activity,
-                            title = "Toque duplo",
-                            iconAsset = Xmb.ICON_CONTROLLER_INGAME,
-                            items = dtEntries,
-                            selectedIndex = dtIdx.coerceIn(0, dtEntries.lastIndex.coerceAtLeast(0)),
-                            cancelLabel = "Cancelar"
-                        ) { idx ->
-                            val opt = InputOverlayPointer.DOUBLE_TAP_OPTIONS.getOrNull(idx) ?: return@showItems
-                            IntSetting.MAIN_DOUBLE_TAP_BUTTON.setInt(settings, opt)
-                            settings.saveSettings()
-                            activity.getEmulationFragment()?.initInputPointer()
-                            renderControlsTab(list.selectedIndex)
-                        }
-                    }
-                )
-
-                val irRecenter = BooleanSetting.MAIN_IR_ALWAYS_RECENTER.boolean
-                out.add(
-                    XmbItem(
-                        title = "Sempre centralizar IR",
-                        subtitle = if (irRecenter) "Ativado" else "Desativado",
-                        badge = if (irRecenter) "ON" else "OFF",
-                        badgeColor = if (irRecenter) Xmb.ACCENT else Xmb.TEXT_DIM
-                    ) {
-                        BooleanSetting.MAIN_IR_ALWAYS_RECENTER.setBoolean(settings, !irRecenter)
-                        settings.saveSettings()
-                        activity.getEmulationFragment()?.refreshOverlayPointer()
-                        XmbSound.select(requireContext())
-                        renderControlsTab(list.selectedIndex)
-                    }
-                )
-            }
-
-            out.add(
-                XmbItem(
-                    title = "Resetar overlay",
-                    subtitle = "Restaurar posições e escala padrão",
-                    badge = "!",
-                    iconAsset = Xmb.ICON_RESET_INGAME
-                ) {
-                    XmbSound.select(requireContext())
-                    XmbDialog.show(
-                        activity = activity,
-                        title = "Resetar overlay",
-                        iconAsset = Xmb.ICON_RESET_INGAME,
-                        message = "Restaurar posição, escala e opacidade padrão dos controles na tela?",
-                        primaryLabel = "Resetar",
-                        onPrimary = {
-                            activity.handleMenuAction(EmulationActivity.MENU_ACTION_RESET_OVERLAY)
-                            renderControlsTab(list.selectedIndex)
-                        },
-                        secondaryLabel = "Cancelar"
-                    )
-                }
-            )
-        }
-
-        out.add(
-            XmbItem("Controles GameCube", "Mapeamento físico e portas GC", "›", iconAsset = Xmb.ICON_CONTROLLERS) {
-                pushPage(Page.SettingsMenu("Controles GameCube", MenuTag.GCPAD_TYPE, null, gameId, revision))
-            }
-        )
-        out.add(
-            XmbItem("Controles Wii", "Wiimotes, extensões e sensores", "›", iconAsset = Xmb.ICON_CONTROLLERS) {
-                pushPage(Page.SettingsMenu("Controles Wii", MenuTag.WIIMOTE, null, gameId, revision))
-            }
-        )
-        out.add(
-            XmbItem("Atalhos (Hotkeys)", "Teclas rápidas de controle", "›", iconAsset = Xmb.ICON_CONTROLLERS) {
-                pushPage(Page.SettingsMenu("Atalhos", MenuTag.HOTKEYS, null, gameId, revision))
-            }
-        )
 
         this.items = out
         list.setItems(out, selection)
     }
 
-    private fun renderSystemTab(selection: Int) {
-        val list = itemList ?: return
-        val (gameId, _, revision) = resolveGameMeta()
-        val out = mutableListOf<XmbItem>()
-        fun addTag(title: String, subtitle: String, icon: String, tag: MenuTag) {
-            out.add(XmbItem(title = title, subtitle = subtitle, badge = "›", iconAsset = icon) {
-                pushPage(Page.SettingsMenu(title, tag, null, gameId, revision))
-            })
-        }
-        addTag("Geral", "CPU, velocidade de emulação e Save States", Xmb.ICON_SYSTEM, MenuTag.CONFIG_GENERAL)
-        addTag("Áudio", "DSP, volume, alongamento e latência", Xmb.ICON_SOUND, MenuTag.CONFIG_AUDIO)
-        addTag("GameCube", "Idioma, IPL e Memory Cards", Xmb.ICON_CONSOLE, MenuTag.CONFIG_GAME_CUBE)
-        addTag("Wii", "Sistema, barra de sensor e proporção", Xmb.ICON_CONSOLE, MenuTag.CONFIG_WII)
-        addTag("Interface", "Tema, OSD e exibição", Xmb.ICON_UI, MenuTag.CONFIG_INTERFACE)
-        addTag("Avançado", "Clock override, MMU e JIT", Xmb.ICON_ADVANCED, MenuTag.CONFIG_ADVANCED)
-        this.items = out
-        list.setItems(out, selection)
-    }
-
-    private fun renderAchievementsTab(selection: Int) {
+    private fun renderAchievementsPage(selection: Int) {
         val list = itemList ?: return
         val activity = requireActivity() as EmulationActivity
         val user = StringSetting.ACHIEVEMENTS_USERNAME.string
         val loggedIn = user.isNotBlank()
         val hardcore = AchievementModel.isHardcoreModeActive()
-        val (gameId, gameTdbId, revision) = resolveGameMeta()
         val out = mutableListOf<XmbItem>()
+        buildBackRow(out)
 
         out.add(
             XmbItem(
@@ -1199,70 +776,288 @@ class MenuFragment : Fragment() {
             }
         )
 
-        if (!gameId.isNullOrBlank()) {
+        this.items = out
+        list.setItems(out, selection)
+    }
+
+    private fun renderControlsPage(selection: Int) {
+        val list = itemList ?: return
+        val activity = requireActivity() as EmulationActivity
+        val settings = activity.getEmulationSettings()
+        val wii = requireArguments().getBoolean(KEY_WII, true)
+        val hasTouchscreen = activity.packageManager.hasSystemFeature(PackageManager.FEATURE_TOUCHSCREEN)
+        val (gameId, _, revision) = resolveGameMeta()
+        val out = mutableListOf<XmbItem>()
+        buildBackRow(out)
+
+        if (hasTouchscreen) {
+            val showOverlay = BooleanSetting.MAIN_SHOW_INPUT_OVERLAY.boolean
             out.add(
                 XmbItem(
-                    title = "Cheats do jogo",
-                    subtitle = "Patches, Action Replay e Gecko ($gameId)",
+                    title = "Mostrar Controles na Tela",
+                    subtitle = if (showOverlay) "Overlay visível" else "Overlay oculto",
+                    badge = if (showOverlay) "ON" else "OFF",
+                    badgeColor = if (showOverlay) Xmb.ACCENT else Xmb.TEXT_DIM
+                ) {
+                    BooleanSetting.MAIN_SHOW_INPUT_OVERLAY.setBoolean(settings, !showOverlay)
+                    settings.saveSettings()
+                    activity.getEmulationFragment()?.refreshInputOverlay()
+                    XmbSound.select(requireContext())
+                    renderControlsPage(list.selectedIndex)
+                }
+            )
+
+            out.add(
+                XmbItem(
+                    title = "Alternar Botões na Tela",
+                    subtitle = "Ativar ou ocultar botões individuais",
+                    badge = "›",
+                    iconAsset = Xmb.ICON_CONTROLLER_INGAME
+                ) {
+                    pushPage(Page.OverlayToggleButtons)
+                }
+            )
+
+            out.add(
+                XmbItem(
+                    title = "Editar Posição dos Controles",
+                    subtitle = "Arrastar botões na tela",
                     badge = "•",
-                    iconAsset = Xmb.ICON_CHEATS_INGAME
+                    iconAsset = Xmb.ICON_CONTROLLER_INGAME
                 ) {
                     XmbSound.select(requireContext())
-                    XmbCheats.show(activity, gameId, gameTdbId, revision)
+                    activity.closeInGameMenu()
+                    activity.handleMenuAction(EmulationActivity.MENU_ACTION_EDIT_CONTROLS_PLACEMENT)
+                }
+            )
+
+            val scalePct = IntSetting.MAIN_CONTROL_SCALE.int + 50
+            out.add(
+                XmbItem(
+                    title = "Escala dos Controles",
+                    subtitle = "$scalePct%",
+                    badge = "$scalePct",
+                    iconAsset = Xmb.ICON_UI
+                ) {
+                    XmbSound.select(requireContext())
+                    showOverlaySeekDialog(
+                        title = "Escala dos Controles",
+                        min = 0,
+                        max = 150,
+                        current = IntSetting.MAIN_CONTROL_SCALE.int,
+                        format = { "${it + 50}%" },
+                        onApply = { v ->
+                            IntSetting.MAIN_CONTROL_SCALE.setInt(settings, v)
+                            settings.saveSettings()
+                            activity.refreshInputOverlayRateLimited()
+                            renderControlsPage(list.selectedIndex)
+                        }
+                    )
+                }
+            )
+
+            val opacityPct = IntSetting.MAIN_CONTROL_OPACITY.int
+            out.add(
+                XmbItem(
+                    title = "Opacidade dos Controles",
+                    subtitle = "$opacityPct%",
+                    badge = "$opacityPct",
+                    iconAsset = Xmb.ICON_UI
+                ) {
+                    XmbSound.select(requireContext())
+                    showOverlaySeekDialog(
+                        title = "Opacidade dos Controles",
+                        min = 0,
+                        max = 100,
+                        current = opacityPct,
+                        format = { "$it%" },
+                        onApply = { v ->
+                            IntSetting.MAIN_CONTROL_OPACITY.setInt(settings, v)
+                            settings.saveSettings()
+                            activity.refreshInputOverlayRateLimited()
+                            renderControlsPage(list.selectedIndex)
+                        }
+                    )
+                }
+            )
+
+            out.add(
+                XmbItem(
+                    title = "Escolher Controle do Overlay",
+                    subtitle = "Selecionar tipo/porta na tela",
+                    badge = "›",
+                    iconAsset = Xmb.ICON_CONTROLLERS
+                ) {
+                    pushPage(Page.OverlayChooseController)
+                }
+            )
+
+            out.add(
+                XmbItem(
+                    title = "Botões com Trava (Latching)",
+                    subtitle = "Manter botões pressionados",
+                    badge = "•",
+                    iconAsset = Xmb.ICON_CONTROLLER_INGAME
+                ) {
+                    XmbSound.select(requireContext())
+                    activity.handleMenuAction(EmulationActivity.MENU_ACTION_LATCHING_CONTROLS)
+                }
+            )
+
+            val relCenter = BooleanSetting.MAIN_JOYSTICK_REL_CENTER.boolean
+            out.add(
+                XmbItem(
+                    title = "Joystick Relativo ao Centro",
+                    subtitle = if (relCenter) "Centraliza onde tocar" else "Centro fixo",
+                    badge = if (relCenter) "ON" else "OFF",
+                    badgeColor = if (relCenter) Xmb.ACCENT else Xmb.TEXT_DIM
+                ) {
+                    BooleanSetting.MAIN_JOYSTICK_REL_CENTER.setBoolean(settings, !relCenter)
+                    settings.saveSettings()
+                    XmbSound.select(requireContext())
+                    renderControlsPage(list.selectedIndex)
+                }
+            )
+
+            if (wii) {
+                val irEntries = resources.getStringArray(R.array.irModeEntries)
+                val irCur = IntSetting.MAIN_IR_MODE.int
+                out.add(
+                    XmbItem(
+                        title = "Modo IR (Ponteiro)",
+                        subtitle = irEntries.getOrNull(irCur) ?: "Modo $irCur",
+                        badge = "•",
+                        iconAsset = Xmb.ICON_CONTROLLERS
+                    ) {
+                        XmbSound.select(requireContext())
+                        XmbDialog.showItems(
+                            activity = activity,
+                            title = "Modo IR",
+                            iconAsset = Xmb.ICON_CONTROLLERS,
+                            items = irEntries,
+                            selectedIndex = irCur.coerceIn(0, irEntries.lastIndex.coerceAtLeast(0)),
+                            cancelLabel = "Cancelar"
+                        ) { idx ->
+                            IntSetting.MAIN_IR_MODE.setInt(settings, idx)
+                            settings.saveSettings()
+                            activity.getEmulationFragment()?.refreshOverlayPointer()
+                            renderControlsPage(list.selectedIndex)
+                        }
+                    }
+                )
+
+                val buttonArrayId = if (InputOverlay.configuredControllerType == InputOverlay.OVERLAY_WIIMOTE_CLASSIC) {
+                    R.array.doubleTapWithClassic
+                } else {
+                    R.array.doubleTap
+                }
+                val dtEntries = resources.getStringArray(buttonArrayId)
+                val dtVal = IntSetting.MAIN_DOUBLE_TAP_BUTTON.int
+                val dtIdx = InputOverlayPointer.DOUBLE_TAP_OPTIONS.indexOf(dtVal).coerceAtLeast(0)
+                out.add(
+                    XmbItem(
+                        title = "Botão de Toque Duplo",
+                        subtitle = dtEntries.getOrNull(dtIdx) ?: "",
+                        badge = "•",
+                        iconAsset = Xmb.ICON_CONTROLLER_INGAME
+                    ) {
+                        XmbSound.select(requireContext())
+                        XmbDialog.showItems(
+                            activity = activity,
+                            title = "Toque duplo",
+                            iconAsset = Xmb.ICON_CONTROLLER_INGAME,
+                            items = dtEntries,
+                            selectedIndex = dtIdx.coerceIn(0, dtEntries.lastIndex.coerceAtLeast(0)),
+                            cancelLabel = "Cancelar"
+                        ) { idx ->
+                            val opt = InputOverlayPointer.DOUBLE_TAP_OPTIONS.getOrNull(idx) ?: return@showItems
+                            IntSetting.MAIN_DOUBLE_TAP_BUTTON.setInt(settings, opt)
+                            settings.saveSettings()
+                            activity.getEmulationFragment()?.initInputPointer()
+                            renderControlsPage(list.selectedIndex)
+                        }
+                    }
+                )
+
+                val irRecenter = BooleanSetting.MAIN_IR_ALWAYS_RECENTER.boolean
+                out.add(
+                    XmbItem(
+                        title = "Sempre Centralizar IR",
+                        subtitle = if (irRecenter) "Ativado" else "Desativado",
+                        badge = if (irRecenter) "ON" else "OFF",
+                        badgeColor = if (irRecenter) Xmb.ACCENT else Xmb.TEXT_DIM
+                    ) {
+                        BooleanSetting.MAIN_IR_ALWAYS_RECENTER.setBoolean(settings, !irRecenter)
+                        settings.saveSettings()
+                        activity.getEmulationFragment()?.refreshOverlayPointer()
+                        XmbSound.select(requireContext())
+                        renderControlsPage(list.selectedIndex)
+                    }
+                )
+            }
+
+            out.add(
+                XmbItem(
+                    title = "Resetar Overlay",
+                    subtitle = "Restaurar posições e escala padrão",
+                    badge = "!",
+                    iconAsset = Xmb.ICON_RESET_INGAME
+                ) {
+                    XmbSound.select(requireContext())
+                    XmbDialog.show(
+                        activity = activity,
+                        title = "Resetar overlay",
+                        iconAsset = Xmb.ICON_RESET_INGAME,
+                        message = "Restaurar posição, escala e opacidade padrão dos controles na tela?",
+                        primaryLabel = "Resetar",
+                        onPrimary = {
+                            activity.handleMenuAction(EmulationActivity.MENU_ACTION_RESET_OVERLAY)
+                            renderControlsPage(list.selectedIndex)
+                        },
+                        secondaryLabel = "Cancelar"
+                    )
                 }
             )
         }
+
+        out.add(
+            XmbItem("Controles GameCube", "Mapeamento físico e portas GC", "›", iconAsset = Xmb.ICON_CONTROLLERS) {
+                pushPage(Page.SettingsMenu("Controles GameCube", MenuTag.GCPAD_TYPE, null, gameId, revision))
+            }
+        )
+        out.add(
+            XmbItem("Controles Wii", "Wiimotes, extensões e sensores", "›", iconAsset = Xmb.ICON_CONTROLLERS) {
+                pushPage(Page.SettingsMenu("Controles Wii", MenuTag.WIIMOTE, null, gameId, revision))
+            }
+        )
+        out.add(
+            XmbItem("Atalhos (Hotkeys)", "Teclas rápidas de controle", "›", iconAsset = Xmb.ICON_CONTROLLERS) {
+                pushPage(Page.SettingsMenu("Atalhos", MenuTag.HOTKEYS, null, gameId, revision))
+            }
+        )
 
         this.items = out
         list.setItems(out, selection)
     }
 
-    private fun renderSettingsTab(selection: Int) {
+    private fun renderSystemPage(selection: Int) {
         val list = itemList ?: return
         val (gameId, _, revision) = resolveGameMeta()
         val out = mutableListOf<XmbItem>()
-        if (!gameId.isNullOrBlank()) {
-            out.add(
-                XmbItem(
-                    title = "Configurações deste jogo",
-                    subtitle = "Opções específicas para $gameId",
-                    badge = "›",
-                    iconAsset = Xmb.ICON_GAMES
-                ) {
-                    pushPage(Page.SettingsMenu("Jogo ($gameId)", MenuTag.SETTINGS, null, gameId, revision))
-                }
-            )
+        buildBackRow(out)
+
+        fun addTag(title: String, subtitle: String, icon: String, tag: MenuTag) {
+            out.add(XmbItem(title = title, subtitle = subtitle, badge = "›", iconAsset = icon) {
+                pushPage(Page.SettingsMenu(title, tag, null, gameId, revision))
+            })
         }
-        out.add(
-            XmbItem(
-                title = "Todas as configurações",
-                subtitle = "Menu completo do Dolphin (Global)",
-                badge = "›",
-                iconAsset = Xmb.ICON_SYSTEM
-            ) {
-                pushPage(Page.SettingsMenu("Todas as configurações", MenuTag.SETTINGS, null, null, 0))
-            }
-        )
-        out.add(
-            XmbItem(
-                title = "Caminhos e diretórios",
-                subtitle = "Pastas de jogos e BIOS",
-                badge = "›",
-                iconAsset = Xmb.ICON_FOLDER
-            ) {
-                pushPage(Page.SettingsMenu("Caminhos", MenuTag.CONFIG_PATHS, null, null, 0))
-            }
-        )
-        out.add(
-            XmbItem(
-                title = "Logs e depuração",
-                subtitle = "Registro de eventos do emulador",
-                badge = "›",
-                iconAsset = Xmb.ICON_ADVANCED
-            ) {
-                pushPage(Page.SettingsMenu("Logs", MenuTag.CONFIG_LOG, null, null, 0))
-            }
-        )
+        addTag("Geral", "CPU, velocidade de emulação e Save States", Xmb.ICON_SYSTEM, MenuTag.CONFIG_GENERAL)
+        addTag("Áudio", "DSP, volume, alongamento e latência", Xmb.ICON_SOUND, MenuTag.CONFIG_AUDIO)
+        addTag("GameCube", "Idioma, IPL e Memory Cards", Xmb.ICON_CONSOLE, MenuTag.CONFIG_GAME_CUBE)
+        addTag("Wii", "Sistema, barra de sensor e proporção", Xmb.ICON_CONSOLE, MenuTag.CONFIG_WII)
+        addTag("Interface", "Tema, OSD e exibição", Xmb.ICON_UI, MenuTag.CONFIG_INTERFACE)
+        addTag("Avançado", "Clock override, MMU e JIT", Xmb.ICON_ADVANCED, MenuTag.CONFIG_ADVANCED)
+
         this.items = out
         list.setItems(out, selection)
     }

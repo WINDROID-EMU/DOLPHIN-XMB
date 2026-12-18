@@ -49,6 +49,8 @@ object TorrentStoreManager {
         val isHttpDirect: Boolean,
         val romDetailUrl: String? = null,
         val saveDir: File,
+        val platform: String = "gc",
+        val coverPath: String? = null,
         @Volatile var state: DownloadState = DownloadState.QUEUED,
         @Volatile var downloadedBytes: Long = 0L,
         @Volatile var downloadRateBytesPerSec: Long = 0L,
@@ -84,13 +86,17 @@ object TorrentStoreManager {
     private var monitorThread: Thread? = null
 
     private var appFilesDir: File? = null
+    @Volatile
+    private var appContextRef: Context? = null
 
     fun init(context: Context) {
-        val dir = context.applicationContext.filesDir
+        val appCtx = context.applicationContext
+        appContextRef = appCtx
+        val dir = appCtx.filesDir
         val firstInit = (appFilesDir == null)
         appFilesDir = dir
         if (firstInit) {
-            restoreSavedTasks(context.applicationContext)
+            restoreSavedTasks(appCtx)
         }
     }
 
@@ -114,6 +120,8 @@ object TorrentStoreManager {
                     put("isHttpDirect", t.isHttpDirect)
                     put("romDetailUrl", t.romDetailUrl ?: "")
                     put("saveDir", t.saveDir.absolutePath)
+                    put("platform", t.platform)
+                    put("coverPath", t.coverPath ?: "")
                     put("downloadedBytes", t.downloadedBytes)
                 }
                 arr.put(obj)
@@ -272,7 +280,9 @@ object TorrentStoreManager {
         sourceUrl: String,
         isHttpDirect: Boolean,
         romDetailUrl: String? = null,
-        cachedTorrentBytes: ByteArray? = null
+        cachedTorrentBytes: ByteArray? = null,
+        platform: String = "gc",
+        coverPath: String? = null
     ): DownloadTask {
         val key = taskKey(sourceUrl, fileIndex, fileName)
         val existing = tasks[key]
@@ -298,6 +308,8 @@ object TorrentStoreManager {
             isHttpDirect = isHttpDirect,
             romDetailUrl = romDetailUrl,
             saveDir = saveDir,
+            platform = platform,
+            coverPath = coverPath,
             state = if (isHttpDirect) DownloadState.DOWNLOADING else DownloadState.FETCHING_METADATA
         )
         tasks[key] = task
@@ -933,6 +945,7 @@ object TorrentStoreManager {
 
     private fun notifyUpdated() {
         saveTasksToDisk()
+        StoreDownloadNotification.syncAll(appContextRef, tasks.values)
         mainHandler.post {
             val snapshot = synchronized(listeners) { listeners.toList() }
             snapshot.forEach { it.onDownloadsUpdated() }
@@ -940,6 +953,7 @@ object TorrentStoreManager {
     }
 
     private fun notifyCompleted(task: DownloadTask) {
+        StoreDownloadNotification.notifyCompleted(appContextRef, task)
         mainHandler.post {
             val snapshot = synchronized(listeners) { listeners.toList() }
             snapshot.forEach { it.onDownloadCompleted(task) }
