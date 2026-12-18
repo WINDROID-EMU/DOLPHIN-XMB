@@ -15,7 +15,6 @@ import org.dolphinemu.dolphinemu.features.settings.ui.SettingsAdapter
 import org.dolphinemu.dolphinemu.features.settings.ui.SettingsFragmentPresenter
 import org.dolphinemu.dolphinemu.features.settings.ui.SettingsFragmentView
 import org.dolphinemu.dolphinemu.features.settings.ui.SettingsLaunchers
-import org.dolphinemu.dolphinemu.ui.main.MainActivity
 import org.dolphinemu.dolphinemu.utils.GpuDriverInstallResult
 
 /**
@@ -23,7 +22,7 @@ import org.dolphinemu.dolphinemu.utils.GpuDriverInstallResult
  * settings list as the old settings screen, so the XMB gets every option without a second copy.
  */
 class XmbSettingsView(
-    private val activity: MainActivity,
+    private val activity: FragmentActivity,
     private val currentSettings: Settings,
     override val activityResultLaunchers: SettingsLaunchers,
     private val onShowList: (ArrayList<SettingsItem>) -> Unit,

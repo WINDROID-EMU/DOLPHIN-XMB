@@ -461,6 +461,7 @@ class MainActivity : AppCompatActivity(), MainView, OnRefreshListener, ThemeProv
             badge: String = "•",
             icon: String? = Xmb.ICON_NETWORK,
             coverPath: String? = null,
+            subtitleIconAsset: String? = null,
             progress: Float? = null,
             action: () -> Unit
         ) {
@@ -472,6 +473,7 @@ class MainActivity : AppCompatActivity(), MainView, OnRefreshListener, ThemeProv
                     badge = badge,
                     iconAsset = icon,
                     coverPath = coverPath,
+                    subtitleIconAsset = subtitleIconAsset,
                     progress = progress,
                     action = action
                 )
@@ -545,7 +547,8 @@ class MainActivity : AppCompatActivity(), MainView, OnRefreshListener, ThemeProv
                 subtitle = sub,
                 badge = entry.tag,
                 icon = if (entry.tag == "WII") "xmb/placeholders/wii.png" else "xmb/placeholders/gamecube.png",
-                coverPath = coverPath
+                coverPath = coverPath,
+                subtitleIconAsset = if (item.hasAchievements) Xmb.ICON_ACHIEVEMENTS else null
             ) {
                 XmbDialog.show(
                     activity = this,

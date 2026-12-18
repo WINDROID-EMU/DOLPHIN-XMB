@@ -28,7 +28,7 @@ object StoreCatalog {
         if (platform == "wii") "xmb/store_catalog_wii.json" else "xmb/store_catalog.json"
 
     fun cacheFileNameForPlatform(platform: String): String =
-        if (platform == "wii") "catalog_wii_v2.json" else CACHED_JSON_FILE
+        if (platform == "wii") "catalog_wii_v3.json" else CACHED_JSON_FILE
 
     fun loadCachedForPlatform(context: Context, platform: String): LoadResult? {
         val sourceUrl = defaultUrlForPlatform(platform)
@@ -95,7 +95,8 @@ object StoreCatalog {
         val coverUrl: String?,
         val sourceUrl: String,
         val isHttpDirect: Boolean,
-        val romDetailUrl: String? = null
+        val romDetailUrl: String? = null,
+        val hasAchievements: Boolean = false
     )
 
     data class LoadResult(
@@ -107,7 +108,7 @@ object StoreCatalog {
 
     private const val STORE_CACHE_DIR = "store"
     private const val CACHED_TORRENT_FILE = "catalog.torrent"
-    private const val CACHED_JSON_FILE = "catalog_v2.json"
+    private const val CACHED_JSON_FILE = "catalog_v3.json"
 
     fun cacheDir(context: Context): File =
         File(context.filesDir, STORE_CACHE_DIR).apply { if (!exists()) mkdirs() }
@@ -127,6 +128,7 @@ object StoreCatalog {
                     put("coverUrl", item.coverUrl ?: "")
                     put("torrentUrl", item.sourceUrl)
                     put("romDetailUrl", item.romDetailUrl ?: "")
+                    if (item.hasAchievements) put("hasAchievements", true)
                 })
             }
             File(cacheDir(context), CACHED_JSON_FILE).writeText(arr.toString(), Charsets.UTF_8)
@@ -461,6 +463,9 @@ object StoreCatalog {
             if (!item.romDetailUrl.isNullOrEmpty()) {
                 obj.put("romDetailUrl", item.romDetailUrl)
             }
+            if (item.hasAchievements) {
+                obj.put("hasAchievements", true)
+            }
             if (item.isHttpDirect) {
                 obj.put("downloadUrl", item.sourceUrl)
             } else {
@@ -544,6 +549,7 @@ object StoreCatalog {
             val fileIndex = obj.optInt("fileIndex", -1)
             val filePath = obj.optString("filePath", fileName)
             val romDetailUrl = obj.optString("romDetailUrl", "").ifEmpty { null }
+            val hasAchievements = obj.optBoolean("hasAchievements", false)
             val isDirect = downloadUrl.isNotEmpty()
 
             items.add(
@@ -558,7 +564,8 @@ object StoreCatalog {
                     coverUrl = coverUrl,
                     sourceUrl = if (isDirect) downloadUrl else torrentUrl,
                     isHttpDirect = isDirect,
-                    romDetailUrl = romDetailUrl
+                    romDetailUrl = romDetailUrl,
+                    hasAchievements = hasAchievements
                 )
             )
         }

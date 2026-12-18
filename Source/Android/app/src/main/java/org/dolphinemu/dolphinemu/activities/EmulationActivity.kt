@@ -64,6 +64,7 @@ import org.dolphinemu.dolphinemu.fragments.SaveLoadStateFragment.SaveOrLoad
 import org.dolphinemu.dolphinemu.overlay.InputOverlay
 import org.dolphinemu.dolphinemu.overlay.InputOverlayPointer
 import org.dolphinemu.dolphinemu.ui.main.MainPresenter
+import org.dolphinemu.dolphinemu.ui.xmb.XmbSettingsLaunchers
 import org.dolphinemu.dolphinemu.ui.main.ThemeProvider
 import org.dolphinemu.dolphinemu.utils.AfterDirectoryInitializationRunner
 import org.dolphinemu.dolphinemu.utils.DirectoryInitialization
@@ -99,6 +100,20 @@ class EmulationActivity : AppCompatActivity(), ThemeProvider {
     private val refreshInputOverlayRateLimiter = RateLimiter(Handler(Looper.getMainLooper()), 100) {
         emulationFragment?.refreshInputOverlay()
     }
+
+    val xmbSettingsLaunchers = XmbSettingsLaunchers(this) { path ->
+        (supportFragmentManager.findFragmentById(R.id.frame_menu) as? MenuFragment)?.onSettingsPathPicked(path)
+    }
+
+    fun closeInGameMenu(): Boolean = closeMenu()
+
+    fun getEmulationFragment(): EmulationFragment? = emulationFragment
+
+    fun getEmulationSettings(): Settings = settings
+
+    fun getGamePaths(): Array<String>? = paths
+
+    fun refreshInputOverlayRateLimited() = refreshInputOverlayRateLimiter.run()
 
     private val requestChangeDisc = registerForActivityResult(
         ActivityResultContracts.GetContent()
@@ -362,6 +377,10 @@ class EmulationActivity : AppCompatActivity(), ThemeProvider {
     }
 
     override fun onBackPressed() {
+        val menuFragment = supportFragmentManager.findFragmentById(R.id.frame_menu) as? MenuFragment
+        if (menuFragment?.onBackPressed() == true) {
+            return
+        }
         if (!closeSubmenu()) {
             toggleMenu()
         }
@@ -446,13 +465,6 @@ class EmulationActivity : AppCompatActivity(), ThemeProvider {
     private fun setInsets() =
         ViewCompat.setOnApplyWindowInsetsListener(binding.frameMenu) { v: View, windowInsets: WindowInsetsCompat ->
             val cutInsets = windowInsets.getInsets(WindowInsetsCompat.Type.displayCutout())
-            val mlpMenu = v.layoutParams as MarginLayoutParams
-            val menuWidth = resources.getDimensionPixelSize(R.dimen.menu_width)
-            if (ViewCompat.getLayoutDirection(v) == ViewCompat.LAYOUT_DIRECTION_LTR) {
-                mlpMenu.width = cutInsets.left + menuWidth
-            } else {
-                mlpMenu.width = cutInsets.right + menuWidth
-            }
             NativeLibrary.SetObscuredPixelsTop(cutInsets.top)
             NativeLibrary.SetObscuredPixelsLeft(cutInsets.left)
             windowInsets

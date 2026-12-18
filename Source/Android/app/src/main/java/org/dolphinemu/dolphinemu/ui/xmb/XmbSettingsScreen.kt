@@ -11,6 +11,7 @@ import android.widget.LinearLayout
 import android.widget.SeekBar
 import android.widget.TextView
 import androidx.appcompat.app.AlertDialog
+import androidx.fragment.app.FragmentActivity
 import org.dolphinemu.dolphinemu.R
 import org.dolphinemu.dolphinemu.features.input.model.view.InputMappingControlSetting
 import org.dolphinemu.dolphinemu.features.input.ui.MotionAlertDialog
@@ -32,7 +33,6 @@ import org.dolphinemu.dolphinemu.features.settings.model.view.SubmenuSetting
 import org.dolphinemu.dolphinemu.features.settings.model.view.SwitchSetting
 import org.dolphinemu.dolphinemu.features.settings.ui.MenuTag
 import org.dolphinemu.dolphinemu.features.settings.ui.SettingsFragmentPresenter
-import org.dolphinemu.dolphinemu.ui.main.MainActivity
 import org.dolphinemu.dolphinemu.utils.FileBrowserHelper
 import org.dolphinemu.dolphinemu.utils.PermissionsHandler
 import java.io.File
@@ -45,7 +45,7 @@ import java.util.Locale
 object XmbSettingsScreen {
 
     private class State(
-        val activity: MainActivity,
+        val activity: FragmentActivity,
         val settings: Settings,
         val gameId: String?,
         val launchers: XmbSettingsLaunchers
@@ -61,7 +61,7 @@ object XmbSettingsScreen {
     private var state: State? = null
 
     fun open(
-        activity: MainActivity,
+        activity: FragmentActivity,
         menuTag: MenuTag,
         gameId: String?,
         revision: Int,

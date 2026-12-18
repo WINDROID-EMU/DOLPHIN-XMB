@@ -4,17 +4,17 @@ package org.dolphinemu.dolphinemu.ui.xmb
 
 import android.widget.EditText
 import android.widget.LinearLayout
+import androidx.appcompat.app.AppCompatActivity
 import org.dolphinemu.dolphinemu.features.cheats.model.ARCheat
 import org.dolphinemu.dolphinemu.features.cheats.model.Cheat
 import org.dolphinemu.dolphinemu.features.cheats.model.GeckoCheat
 import org.dolphinemu.dolphinemu.features.cheats.model.PatchCheat
-import org.dolphinemu.dolphinemu.ui.main.MainActivity
 
 /** Native XMB cheat list for one game. */
 object XmbCheats {
 
     private class State(
-        val activity: MainActivity,
+        val activity: AppCompatActivity,
         val gameId: String,
         val gameTdbId: String,
         val revision: Int,
@@ -29,7 +29,7 @@ object XmbCheats {
         }
     }
 
-    fun show(activity: MainActivity, gameId: String, gameTdbId: String, revision: Int) {
+    fun show(activity: AppCompatActivity, gameId: String, gameTdbId: String, revision: Int) {
         val state = State(
             activity = activity,
             gameId = gameId,

@@ -737,6 +737,7 @@ class XmbItem(
     val cover: Ps1CoverData? = null,
     val coverPath: String? = null,
     val iconAsset: String? = null,
+    val subtitleIconAsset: String? = null,
     val progress: Float? = null,
     val action: () -> Unit
 )
@@ -886,7 +887,8 @@ class XmbItemList(context: Context, private val compact: Boolean = false) : Scro
             items.indices.all {
                 items[it].title == newItems[it].title &&
                     items[it].coverPath == newItems[it].coverPath &&
-                    items[it].iconAsset == newItems[it].iconAsset
+                    items[it].iconAsset == newItems[it].iconAsset &&
+                    items[it].subtitleIconAsset == newItems[it].subtitleIconAsset
             }
         items = newItems
         if (sameStructure) {
@@ -1037,6 +1039,11 @@ class XmbItemList(context: Context, private val compact: Boolean = false) : Scro
                 Xmb.shadow(this)
             }
             textColumn.addView(title)
+            val subtitleRow = LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(0, Xmb.dp(context, if (compact) 1f else 2f), 0, 0)
+            }
             val subtitleView = TextView(context).apply {
                 text = item.subtitle
                 textSize = if (compact) 9.5f else if (landscape) 10.5f else 11.5f
@@ -1045,10 +1052,30 @@ class XmbItemList(context: Context, private val compact: Boolean = false) : Scro
                 setTextColor(Xmb.TEXT_CC)
                 maxLines = 1
                 ellipsize = android.text.TextUtils.TruncateAt.END
-                setPadding(0, Xmb.dp(context, if (compact) 1f else 2f), 0, 0)
                 Xmb.shadow(this)
             }
-            textColumn.addView(subtitleView)
+            subtitleRow.addView(
+                subtitleView,
+                LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+            )
+            val subtitleIconSize = Xmb.dp(context, if (compact) 11f else if (landscape) 13f else 14f)
+            val subtitleIconView = ImageView(context).apply {
+                val bmp = item.subtitleIconAsset?.let { XmbGlyphs.bitmap(context, it) }
+                if (bmp != null) {
+                    setImageBitmap(bmp)
+                    visibility = View.VISIBLE
+                } else {
+                    visibility = View.GONE
+                }
+                scaleType = ImageView.ScaleType.FIT_CENTER
+            }
+            subtitleRow.addView(
+                subtitleIconView,
+                LinearLayout.LayoutParams(subtitleIconSize, subtitleIconSize).apply {
+                    leftMargin = Xmb.dp(context, if (compact) 4f else 6f)
+                }
+            )
+            textColumn.addView(subtitleRow)
 
             val progressBar = XmbProgressBar(context).apply {
                 if (item.progress != null) {
