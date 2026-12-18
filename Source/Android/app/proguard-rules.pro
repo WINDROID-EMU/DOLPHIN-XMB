@@ -17,3 +17,7 @@
 -keep class androidx.core.util.Pair {
     <init>(java.lang.Object, java.lang.Object);
 }
+
+# Preserve libtorrent4j SWIG/JNI bindings in release builds
+-keep class org.libtorrent4j.** { *; }
+-dontwarn org.libtorrent4j.**

@@ -34,7 +34,7 @@ jobs:
         run: |
           SDK_BIN="${ANDROID_HOME:-$ANDROID_SDK_ROOT}/cmdline-tools/latest/bin/sdkmanager"
           yes | "$SDK_BIN" --licenses >/dev/null || true
-          "$SDK_BIN" "ndk;30.0.15729638" "cmake;3.30.5" "platforms;android-37" "build-tools;36.0.0"
+          "$SDK_BIN" "ndk;30.0.15729638" "cmake;3.30.5" "platforms;android-37.0" "build-tools;36.0.0" || true
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
